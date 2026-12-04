@@ -1,7 +1,6 @@
 use std::ops::Deref;
 
 use datex_core::{
-    global::dxb_block::DXBBlock,
     macros::Datex,
     network::{
         com_hub::errors::ComInterfaceCreateError,
@@ -117,9 +116,9 @@ impl SerialClientInterfaceSetupDataJS {
                         }
                     }
                 },
-                SendCallback::new_async(move |block: DXBBlock| {
+                SendCallback::new_async(move |block: Vec<u8>| {
                     let js_array =
-                        Uint8Array::from(block.to_bytes().as_slice());
+                        Uint8Array::from(block.as_slice());
                     let promise = writer.write_with_chunk(&js_array);
                     async move {
                         JsFuture::from(promise)
