@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "datex-web"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "async-trait",
  "cfg-if",
