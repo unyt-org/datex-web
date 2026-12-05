@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "datex-macros-internal"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "deluxe",
  "pathdiff",
