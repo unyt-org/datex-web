@@ -1,6 +1,5 @@
 use datex_core::{
     dif::dif_interface::{self, DIFInterface},
-    global::dxb_block::DXBBlock,
     macros::Datex,
     network::{
         com_hub::{
@@ -239,10 +238,10 @@ impl JSComHub {
                                     Some(SendCallback::new_async(move |dxb_block| {
                                         let send_callback = send_callback.clone();
                                         async move {
-                                            send_callback.call1(&JsValue::UNDEFINED, &JsValue::from(dxb_block.to_bytes()))
+                                            send_callback.call1(&JsValue::UNDEFINED, &JsValue::from(dxb_block.clone()))
                                                 .map_err(|e| {
                                                     error!("Error calling send callback: {:?}", e);
-                                                    SendFailure(Box::new(dxb_block))
+                                                    SendFailure::new(dxb_block)
                                                 })
                                                 .map(|_| SendSuccess::Sent)
                                         }
@@ -474,7 +473,7 @@ impl JSComHub {
             move |block| {
                 let this = JsValue::NULL;
                 let block_bytes =
-                    js_sys::Uint8Array::from(block.block.to_bytes().as_slice());
+                    js_sys::Uint8Array::from(block.block);
                 let socket_uuid = JsValue::from_str(&block.socket_uuid.to_string());
                 if let Err(e) = callback.call3(
                     &this,

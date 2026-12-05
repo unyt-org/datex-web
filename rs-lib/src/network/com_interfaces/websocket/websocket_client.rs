@@ -14,7 +14,6 @@ use std::{
 
 use datex_core::{
     channel::mpsc::{UnboundedReceiver, create_unbounded_channel},
-    global::dxb_block::DXBBlock,
     network::{
         com_hub::errors::ComInterfaceCreateError,
         com_interfaces::{
@@ -95,13 +94,13 @@ impl WebSocketClientInterfaceSetupDataJS {
                         }
                     }
                 },
-                SendCallback::new_sync(move |block: DXBBlock| {
+                SendCallback::new_sync(move |block: Vec<u8>| {
                     let ws = ws_rc.try_lock().unwrap();
                     if ws.ready_state() != WebSocket::OPEN {
-                        return Err(SendFailure(Box::new(block)));
+                        return Err(SendFailure::new(block));
                     }
-                    ws.send_with_u8_array(&block.to_bytes())
-                        .map_err(|_| SendFailure(Box::new(block)))?;
+                    ws.send_with_u8_array(&block)
+                        .map_err(|_| SendFailure::new(block))?;
                     Ok(SendSuccess::Sent)
                 }),
             ),

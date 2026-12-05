@@ -2,7 +2,6 @@ use std::{cell::RefCell, ops::Deref, pin::Pin, rc::Rc, sync::Arc};
 
 use datex_core::{
     channel::mpsc::{UnboundedReceiver, create_unbounded_channel},
-    global::dxb_block::DXBBlock,
     macros::Datex,
     network::{
         com_hub::errors::ComInterfaceCreateError,
@@ -348,13 +347,13 @@ pub fn make_com_interface_js(
                     }
                 }
             },
-            SendCallback::new_async(move |block: DXBBlock| {
+            SendCallback::new_async(move |block: Vec<u8>| {
                 let data_channel = data_channel.clone();
 
                 async move {
                     data_channel
-                        .send_with_u8_array(&block.to_bytes())
-                        .map_err(|_| SendFailure(Box::new(block)))?;
+                        .send_with_u8_array(&block)
+                        .map_err(|_| SendFailure::new(block))?;
 
                     Ok(SendSuccess::Sent)
                 }
