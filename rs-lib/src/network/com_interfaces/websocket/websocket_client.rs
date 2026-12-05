@@ -97,10 +97,10 @@ impl WebSocketClientInterfaceSetupDataJS {
                 SendCallback::new_sync(move |block: Vec<u8>| {
                     let ws = ws_rc.try_lock().unwrap();
                     if ws.ready_state() != WebSocket::OPEN {
-                        return Err(SendFailure(Box::new(block)));
+                        return Err(SendFailure::new(block));
                     }
                     ws.send_with_u8_array(&block)
-                        .map_err(|_| SendFailure(Box::new(block)))?;
+                        .map_err(|_| SendFailure::new(block))?;
                     Ok(SendSuccess::Sent)
                 }),
             ),

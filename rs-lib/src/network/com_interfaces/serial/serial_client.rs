@@ -117,13 +117,12 @@ impl SerialClientInterfaceSetupDataJS {
                     }
                 },
                 SendCallback::new_async(move |block: Vec<u8>| {
-                    let js_array =
-                        Uint8Array::from(block.as_slice());
+                    let js_array = Uint8Array::from(block.as_slice());
                     let promise = writer.write_with_chunk(&js_array);
                     async move {
                         JsFuture::from(promise)
                             .await
-                            .map_err(|e| SendFailure(Box::new(block)))
+                            .map_err(|e| SendFailure::new(block))
                             .map(|_| SendSuccess::Sent)
                     }
                 }),

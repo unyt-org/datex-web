@@ -241,7 +241,7 @@ impl JSComHub {
                                             send_callback.call1(&JsValue::UNDEFINED, &JsValue::from(dxb_block.clone()))
                                                 .map_err(|e| {
                                                     error!("Error calling send callback: {:?}", e);
-                                                    SendFailure(Box::new(dxb_block))
+                                                    SendFailure::new(dxb_block)
                                                 })
                                                 .map(|_| SendSuccess::Sent)
                                         }

@@ -353,7 +353,7 @@ pub fn make_com_interface_js(
                 async move {
                     data_channel
                         .send_with_u8_array(&block)
-                        .map_err(|_| SendFailure(Box::new(block)))?;
+                        .map_err(|_| SendFailure::new(block))?;
 
                     Ok(SendSuccess::Sent)
                 }
