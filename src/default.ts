@@ -23,6 +23,7 @@ import type { RuntimeConfig } from "./datex-web/types/runtime/config.ts";
 const defaultConfig: RuntimeConfig = {
     endpoint: null,
     name: null,
+    keys: null,
     interfaces: [{
         priority: tagged("Priority", 1),
         type: "websocket-client",

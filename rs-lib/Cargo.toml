@@ -21,7 +21,6 @@ panic = "abort"
 
 [dependencies]
 log = { version = "0.4", features = ["std", "serde"] }
-# git = "https://github.com/unyt-org/datex"
 datex-core = { version = "0.0.15", default-features = false, features = [
     "target_wasm",
     "compiler",
@@ -30,7 +29,6 @@ datex-core = { version = "0.0.15", default-features = false, features = [
     "lsp_wasm",
     "disassembler",
 ] }
-# git = "https://github.com/unyt-org/datex", branch = "release/0.0.11", 
 datex-facades = { version = "0.0.1" }
 linkme = "0.3.37"
 
