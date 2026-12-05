@@ -1,8 +1,6 @@
 use std::{cell::RefCell, ops::Deref, pin::Pin, rc::Rc, sync::Arc};
 
 use datex_core::{
-    channel::mpsc::{UnboundedReceiver, create_unbounded_channel},
-    global::dxb_block::DXBBlock,
     macros::Datex,
     network::{
         com_hub::errors::ComInterfaceCreateError,

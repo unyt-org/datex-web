@@ -62,7 +62,7 @@ function startServer() {
             " DATEX runtime patch served at " + url,
         );
         console.info(
-            " Use this DATEX runtime patch in the DATEX Workbench:\n https://workbench.unyt.org/enable-local-patch?url=" +
+            " Use this DATEX runtime patch in the DATEX Workbench:\n https://workbench.unyt.org/#/enable-local-patch?url=" +
                 encodedUrl,
         );
         console.info(

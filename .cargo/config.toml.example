@@ -1,12 +1,13 @@
 [build]
 rustflags = ["--cfg=web_sys_unstable_apis"]
 
-[patch."https://github.com/unyt-org/datex"]
+[patch.crates-io]
 datex-core = { path = "../datex/crates/datex-core", default-features = false, features = [
     "target_wasm",
     "compiler",
     "decompiler",
     "syntax_highlighting_legacy",
     "lsp_wasm",
+    "disassembler",
 ] }
-datex-crypto-facade = { path = "../datex/crates/datex-crypto-facade" }
+datex-facades = { path = "../datex/crates/datex-facades" }
