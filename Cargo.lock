@@ -488,9 +488,7 @@ dependencies = [
 
 [[package]]
 name = "datex-core"
-version = "0.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4198d2f0a938b535c1c833e1391b471cb028667fb692985165a98bf68de87444"
+version = "0.0.16"
 dependencies = [
  "async-select",
  "bigdecimal",
@@ -546,8 +544,6 @@ dependencies = [
 [[package]]
 name = "datex-facades"
 version = "0.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "527553147ad4263d1729b00a9fa601145939df17df9d878c6da3ad62c006f253"
 dependencies = [
  "bs58",
 ]
@@ -555,8 +551,6 @@ dependencies = [
 [[package]]
 name = "datex-impls-web"
 version = "0.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07bc3fe00e280c145a789df66c1cb1d0b8cbf1af4d8ac509d797f86835a563c4"
 dependencies = [
  "datex-facades",
  "der",
@@ -574,8 +568,6 @@ dependencies = [
 [[package]]
 name = "datex-macros-internal"
 version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50243afa308186d66e6b87e89d9c90342d114bec9c3530b02f6c282155ce2f5a"
 dependencies = [
  "deluxe",
  "pathdiff",
@@ -2181,8 +2173,7 @@ dependencies = [
 [[package]]
 name = "serde-val"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8075daef7fd08d39b83bf3606feab616391269df779fae7172f5558b3b220d10"
+source = "git+https://github.com/unyt-org/serde-value#b774c8c4316b1e5b87a5d766df6c4c8b7b6511b0"
 dependencies = [
  "ordered-float",
  "serde",

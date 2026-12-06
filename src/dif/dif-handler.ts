@@ -136,6 +136,7 @@ export type CacheData = {
 
 const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
 const DATEX_CALLABLE: unique symbol = Symbol("CALLABLE");
+export const DATEX_CALLABLE_DOCS: unique symbol = Symbol("CALLABLE_DOCS");
 
 export type Callable =
     & ((
@@ -821,17 +822,24 @@ export class DIFHandler {
                 throw new Error("Expected array of key-value pairs or object for map type");
             }
         } else if (type_id === CoreLibTypeId.Callable) {
-            const [hash, name, requiresAsync] = raw_value as DIFCoreValueCallable;
+            const [hash, name, requiresAsync, docs] = raw_value as DIFCoreValueCallable;
             const ctx = {};
+
+            const actualName = name || `callable_${hash}`;
+
             const callableBuilder = new Function(
                 "ctx",
                 "DATEX_CALLABLE",
-                `return ${requiresAsync ? "async " : ""}function ${
-                    name || ""
-                }(...args) {return ctx[DATEX_CALLABLE](args)}`,
+                `
+${docs ? `/**\n${docs.split("\n").map((line) => ` * ${line}`).join("\n")}\n */` : ""}
+${requiresAsync ? "async " : ""}function ${actualName}(...args) {return ctx[DATEX_CALLABLE](args)};
+
+return ${actualName};
+                `,
             );
             const callable = callableBuilder(ctx, DATEX_CALLABLE);
             callable[DATEX_CALLABLE_HASH] = hash;
+            callable[DATEX_CALLABLE_DOCS] = docs;
 
             const difCallee: DIFValue = [CoreLibTypeId.Callable, [hash, null]] as const;
 
