@@ -135,8 +135,10 @@ export type CacheData = {
 };
 
 const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
-const DATEX_CALLABLE: unique symbol = Symbol("CALLABLE");
-export const DATEX_CALLABLE_DOCS: unique symbol = Symbol("CALLABLE_DOCS");
+const DATEX_CALLABLE: unique symbol = Symbol("DATEX_CALLABLE");
+export const DATEX_DOCS: unique symbol = Symbol("DATEX_DOCS");
+// @ts-ignore only temporary
+globalThis.DATEX_DOCS = DATEX_DOCS;
 
 export type Callable =
     & ((
@@ -839,7 +841,7 @@ return ${actualName};
             );
             const callable = callableBuilder(ctx, DATEX_CALLABLE);
             callable[DATEX_CALLABLE_HASH] = hash;
-            callable[DATEX_CALLABLE_DOCS] = docs;
+            callable[DATEX_DOCS] = docs;
 
             const difCallee: DIFValue = [CoreLibTypeId.Callable, [hash, null]] as const;
 
