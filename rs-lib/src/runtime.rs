@@ -340,7 +340,7 @@ impl JSRuntime {
                 .map(Some)
                 .collect::<Vec<_>>(),
             CompileOptions::default(),
-            self.runtime.clone(),
+            &self.runtime,
         )
         .map_err(js_error)?;
 
