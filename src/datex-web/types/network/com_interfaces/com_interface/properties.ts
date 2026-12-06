@@ -8,7 +8,8 @@ import type { RuntimeConfigInterface } from "../../../runtime/config.ts";
 export type InterfaceDirection = Tagged<"In"> | Tagged<"Out"> | Tagged<"InOut">;
 
 /**
- * The properties of a communication interface, which are used to describe the capabilities and characteristics of the interface.
+ * The properties of a communication interface, which are used to describe the
+ * capabilities and characteristics of the interface.
  */
 export type ComInterfaceProperties = {
     interface_type: string;
