@@ -21,7 +21,7 @@ panic = "abort"
 
 [dependencies]
 log = { version = "0.4", features = ["std", "serde"] }
-datex-core = { version = "0.0.15", default-features = false, features = [
+datex-core = { version = "0.0.16", default-features = false, features = [
     "target_wasm",
     "compiler",
     "decompiler",
