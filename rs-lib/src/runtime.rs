@@ -63,6 +63,7 @@ impl JSRuntime {
 
     pub(crate) async fn run(
         config: JsValue,
+        env: JsValue,
         device_type: String,
         versions: IndexMap<String, String>,
     ) -> JSRuntime {
@@ -72,12 +73,20 @@ impl JSRuntime {
             &RefCell::new(SharedReferencesCache::default()),
         )
         .unwrap();
+        
+        let env: IndexMap<String, String> = from_js_dif_value_container(
+            env,
+            &RefCell::new(SharedValuesCache::default()),
+            &RefCell::new(SharedReferencesCache::default()),
+        ).unwrap();
+        
         info!(
             "Initializing runtime with config: {}",
             value_to_source_code(&config, DecompileOptions::colorized_pretty(),),
         );
         let runtime_runner = RuntimeRunner::new(
             config,
+            env,
             datex_core::runtime::CustomRuntimeInfo {
                 device_type: Some(device_type),
                 other_versions: versions,
