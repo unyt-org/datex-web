@@ -29,7 +29,7 @@ use datex_core::{
                 },
             },
             default_setup_data::{
-                http_common::parse_url,
+                http_common::parse_websocket_url,
                 websocket::websocket_client::WebSocketClientInterfaceSetupData,
             },
         },
@@ -62,7 +62,7 @@ impl WebSocketClientInterfaceSetupDataJS {
     async fn create_interface(
         self,
     ) -> Result<ComInterfaceConfiguration, ComInterfaceCreateError> {
-        let address = parse_url(&self.url).map_err(|_| {
+        let address = parse_websocket_url(&self.url).map_err(|_| {
             ComInterfaceCreateError::InvalidSetupData(
                 "Invalid WebSocket URL".to_string(),
             )
