@@ -110,6 +110,13 @@ features = [
     "RtcIceServer",
     "MediaStream",
     "RtcDataChannelInit",
+    "AbortController",
+    "AbortSignal",
+    "Headers",
+    "Request",
+    "RequestCache",
+    "RequestInit",
+    "Response",
 ]
 
 [dev-dependencies]
@@ -120,6 +127,7 @@ default = [
     "websocket-client",
     "serial-client",
     "webrtc",
+    "http-client",
     "repl",
     "lsp",              # Make optional
 ]
@@ -131,3 +139,4 @@ allow_unsigned_blocks = ["datex-core/allow_unsigned_blocks"]
 websocket-client = [] # full support
 serial-client = []    # only required for frontend js runtime
 webrtc = ["uuid"]     # only required for frontend js runtime
+http-client = []

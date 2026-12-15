@@ -364,6 +364,9 @@ impl JSComHub {
 
         #[cfg(feature = "webrtc")]
         self.com_hub().register_async_interface_factory::<crate::network::com_interfaces::webrtc::WebRTCInterfaceSetupDataJS>();
+
+        #[cfg(feature = "http-client")]
+        self.com_hub().register_async_interface_factory::<crate::network::com_interfaces::http::http_client::HTTPClientInterfaceSetupDataJS>();
     }
 
     pub fn register_interface_factory(
