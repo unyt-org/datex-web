@@ -2,7 +2,7 @@
 // deno-lint-ignore-file
 // deno-fmt-ignore-file
 
-export type SerialClientInterfaceSetupData = {
+export type SerialHostInterfaceSetupData = {
     port_name: string | null;
     baud_rate: number;
 };

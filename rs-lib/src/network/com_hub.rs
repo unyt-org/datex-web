@@ -359,8 +359,8 @@ impl JSComHub {
             self.com_hub().register_async_interface_factory::<crate::network::com_interfaces::websocket::websocket_client::WebSocketClientInterfaceSetupDataJS>();
         }
 
-        #[cfg(feature = "serial-client")]
-        self.com_hub().register_async_interface_factory::<crate::network::com_interfaces::serial::serial_client::SerialClientInterfaceSetupDataJS>();
+        #[cfg(feature = "serial-host")]
+        self.com_hub().register_async_interface_factory::<crate::network::com_interfaces::serial::serial_host::SerialHostInterfaceSetupDataJS>();
 
         #[cfg(feature = "webrtc")]
         self.com_hub().register_async_interface_factory::<crate::network::com_interfaces::webrtc::WebRTCInterfaceSetupDataJS>();

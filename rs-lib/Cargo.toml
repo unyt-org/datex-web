@@ -125,7 +125,7 @@ wasm-bindgen-test = "0.3.50"
 [features]
 default = [
     "websocket-client",
-    "serial-client",
+    "serial-host",
     "webrtc",
     "http-client",
     "repl",
@@ -137,6 +137,6 @@ repl = []
 allow_unsigned_blocks = ["datex-core/allow_unsigned_blocks"]
 
 websocket-client = [] # full support
-serial-client = []    # only required for frontend js runtime
+serial-host = []    # only required for frontend js runtime
 webrtc = ["uuid"]     # only required for frontend js runtime
 http-client = []
