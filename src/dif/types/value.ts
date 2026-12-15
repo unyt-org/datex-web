@@ -73,6 +73,10 @@ export type DIFCoreValueMap = Array<[DIFValueContainer, DIFValueContainer]>;
 
 /**
  * Represents a callable definition with hash and optional name
+ * - hash
+ * - name (optional)
+ * - requires_async (optional)
+ * - docs (optional)
  */
 export type DIFCoreValueCallable = [string, string | null, boolean | null];
 

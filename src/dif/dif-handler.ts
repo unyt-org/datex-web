@@ -134,8 +134,11 @@ export type CacheData = {
     observerId: number | null;
 };
 
-const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
-const DATEX_CALLABLE: unique symbol = Symbol("CALLABLE");
+export const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
+const DATEX_CALLABLE: unique symbol = Symbol("DATEX_CALLABLE");
+export const DATEX_DOCS: unique symbol = Symbol("DATEX_DOCS");
+// @ts-ignore only temporary
+globalThis.DATEX_DOCS = DATEX_DOCS;
 
 export type Callable =
     & ((
@@ -169,7 +172,7 @@ export class DIFHandler {
      * Maps the original value to a proxy value
      * (if the values is bound to a custom proxy wrapper)
      */
-    readonly #proxyMapping = new WeakMap<WeakKey, WeakRef<BaseSharedContainer<unknown, SharedContainerMutability>>>();
+    readonly #proxyMapping = new WeakMap<WeakKey, BaseSharedContainer<unknown, SharedContainerMutability>>();
 
     /**
      * The reference metadata map, storing metadata for each cached reference.
@@ -187,6 +190,14 @@ export class DIFHandler {
         ReferenceMetadata<CustomReferenceMetadata>
     >();
 
+    /**
+     * Keeps a BaseSharedContainer alive as long as its JS value is reachable
+     */
+    readonly #jsValueToSharedContainer = new WeakMap<
+        object,
+        BaseSharedContainer<unknown, SharedContainerMutability>
+    >();
+
     readonly #observers = new Map<
         string,
         Map<number, (value: DIFUpdateData) => void>
@@ -197,7 +208,16 @@ export class DIFHandler {
     // register finalizer to clean up the cache and free the reference in the runtime
     // when the object is garbage collected
     readonly #pointerFinalizationRegistry = new FinalizationRegistry(
-        (address: PointerAddress) => {
+        ({ address, ref }: {
+            address: PointerAddress;
+            ref: WeakRef<BaseSharedContainer<unknown, SharedContainerMutability>>;
+        }) => {
+            // the entry may already belong to a newer WeakRef container for the same address
+            // - don't touch it in this case
+            if (this.#cache.get(address)?.value !== ref) {
+                console.debug(`stale finalizer for ${address} ignored`);
+                return;
+            }
             console.debug(`${address} was garbage collected`);
             this.cleanupSharedValue(address);
         },
@@ -821,17 +841,24 @@ export class DIFHandler {
                 throw new Error("Expected array of key-value pairs or object for map type");
             }
         } else if (type_id === CoreLibTypeId.Callable) {
-            const [hash, name, requiresAsync] = raw_value as DIFCoreValueCallable;
+            const [hash, name, requiresAsync, docs] = raw_value as DIFCoreValueCallable;
             const ctx = {};
+
+            const actualName = name || `callable_${hash}`;
+
             const callableBuilder = new Function(
                 "ctx",
                 "DATEX_CALLABLE",
-                `return ${requiresAsync ? "async " : ""}function ${
-                    name || ""
-                }(...args) {return ctx[DATEX_CALLABLE](args)}`,
+                `
+${docs ? `/**\n${docs.split("\n").map((line) => ` * ${line}`).join("\n")}\n */` : ""}
+${requiresAsync ? "async " : ""}function ${actualName}(...args) {return ctx[DATEX_CALLABLE](args)};
+
+return ${actualName};
+                `,
             );
             const callable = callableBuilder(ctx, DATEX_CALLABLE);
             callable[DATEX_CALLABLE_HASH] = hash;
+            callable[DATEX_DOCS] = docs;
 
             const difCallee: DIFValue = [CoreLibTypeId.Callable, [hash, null]] as const;
 
@@ -986,13 +1013,7 @@ export class DIFHandler {
         original: T,
     ): T | null {
         const ref = this.#proxyMapping.get(original);
-        if (ref) {
-            const proxied = ref.deref();
-            if (proxied) {
-                return proxied as T;
-            }
-        }
-        return null;
+        return ref ?? null as T;
     }
 
     /**
@@ -1190,6 +1211,8 @@ export class DIFHandler {
             const metadata = this.#baseSharedContainerMetadata.get(base);
             if (metadata) {
                 this.#jsValueSharedContainerMetadata.set(base.value as object, metadata);
+                // value -> container: the container lives at least as long as its value
+                this.#jsValueToSharedContainer.set(base.value as object, base);
             } else {
                 unreachable!(`No metadata found for base shared container at address ${base.pointerAddress}`);
             }
@@ -1213,9 +1236,11 @@ export class DIFHandler {
             this.isWeakKey(baseSharedContainer.value) &&
             originalValue !== baseSharedContainer.value;
 
+        const ref = new WeakRef(baseSharedContainer);
+
         // store the address, with the mapping between BaseSharedContainer and original JS value
         this.#cache.set(address, {
-            value: new WeakRef(baseSharedContainer),
+            value: ref,
             maxOwnership: ownership,
             originalValue: isProxifiedValue ? originalValue : null,
             observerId,
@@ -1234,11 +1259,11 @@ export class DIFHandler {
         if (isProxifiedValue) {
             this.#proxyMapping.set(
                 originalValue,
-                new WeakRef(baseSharedContainer),
+                baseSharedContainer,
             );
         }
 
-        this.#pointerFinalizationRegistry.register(baseSharedContainer, address);
+        this.#pointerFinalizationRegistry.register(baseSharedContainer, { address, ref });
 
         // trigger cache change observers
         this.#triggerCacheObservers();
@@ -1432,7 +1457,7 @@ export class DIFHandler {
         }
 
         // otherwise the value is a non-proxied JS object
-        const base = this.#proxyMapping.get(value)?.deref();
+        const base = this.#proxyMapping.get(value);
         return base ? this.#baseSharedContainerMetadata.get(base) as ReferenceMetadata<M> | null ?? null : null;
     }
 

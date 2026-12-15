@@ -63,6 +63,7 @@ impl JSRuntime {
 
     pub(crate) async fn run(
         config: JsValue,
+        env: JsValue,
         device_type: String,
         versions: IndexMap<String, String>,
     ) -> JSRuntime {
@@ -72,6 +73,13 @@ impl JSRuntime {
             &RefCell::new(SharedReferencesCache::default()),
         )
         .unwrap();
+
+        let env: IndexMap<String, String> = from_js_dif_value_container(
+            env,
+            &RefCell::new(SharedValuesCache::default()),
+            &RefCell::new(SharedReferencesCache::default()),
+        ).unwrap();
+
         info!(
             "Initializing runtime with config: {}",
             value_to_source_code(&config, DecompileOptions::colorized_pretty(),),
@@ -81,6 +89,7 @@ impl JSRuntime {
             datex_core::runtime::CustomRuntimeInfo {
                 device_type: Some(device_type),
                 other_versions: versions,
+                env,
             },
         )
         .await;
@@ -340,7 +349,7 @@ impl JSRuntime {
                 .map(Some)
                 .collect::<Vec<_>>(),
             CompileOptions::default(),
-            self.runtime.clone(),
+            &self.runtime,
         )
         .map_err(js_error)?;
 

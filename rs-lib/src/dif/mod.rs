@@ -33,6 +33,16 @@ use std::{
     ops::DerefMut,
     rc::Rc,
 };
+use datex_core::libs::core::type_id::{CoreLibBaseTypeId, CoreLibTypeId, CoreLibVariantTypeId};
+use datex_core::types::r#type::Type;
+use datex_core::types::type_definition::TypeDefinition;
+use datex_core::types::type_definition_with_metadata::TypeDefinitionWithMetadata;
+use datex_core::values::core_value::CoreValue;
+use datex_core::values::core_values::callable::Callable;
+use datex_core::values::core_values::decimal::Decimal;
+use datex_core::values::core_values::decimal::typed_decimal::{DecimalTypeVariant, TypedDecimal};
+use datex_core::values::core_values::integer::Integer;
+use datex_core::values::core_values::integer::typed_integer::IntegerTypeVariant;
 use wasm_bindgen::{JsError, JsValue, prelude::*};
 
 #[wasm_bindgen]
@@ -130,7 +140,7 @@ impl JSDIFInterface {
         let address = PointerAddress::try_from(address).map_err(js_error)?;
         let update: Update = from_js_dif(
             update,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         )?;
 
@@ -151,7 +161,7 @@ impl JSDIFInterface {
 
         Ok(to_js_dif(
             &result,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
     }
@@ -165,7 +175,7 @@ impl JSDIFInterface {
     ) -> Result<String, JsError> {
         let signature: CallableTypeDefinition = from_js_dif(
             signature,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         )?;
 
@@ -286,7 +296,7 @@ impl JSDIFInterface {
 
         Ok(optional_value_container_to_optional_js_dif_value(
             res,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
     }
@@ -308,7 +318,7 @@ impl JSDIFInterface {
 
         Ok(optional_value_container_to_optional_js_dif_value(
             res,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
     }
@@ -319,8 +329,9 @@ impl JSDIFInterface {
         method_name: String,
         args: JsValue,
     ) -> Result<JsValue, JsError> {
-        let (callee, args) =
+        let (callee, mut args) =
             self.get_callee_and_args_from_js_values(callee, args)?;
+        self.normalize_method_params(&callee, &method_name, &mut args);
 
         let (res, _) = self
             .dif_interface
@@ -329,7 +340,7 @@ impl JSDIFInterface {
 
         Ok(optional_value_container_to_optional_js_dif_value(
             res,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
     }
@@ -340,8 +351,9 @@ impl JSDIFInterface {
         method_name: String,
         args: JsValue,
     ) -> Result<JsValue, JsError> {
-        let (callee, args) =
+        let (callee, mut args) =
             self.get_callee_and_args_from_js_values(callee, args)?;
+        self.normalize_method_params(&callee, &method_name, &mut args);
 
         let (res, _) = self
             .dif_interface
@@ -352,9 +364,88 @@ impl JSDIFInterface {
 
         Ok(optional_value_container_to_optional_js_dif_value(
             res,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
+    }
+
+    // TODO: implement this generally, also for nested structural values, not just top level params
+    /// Maps JS numbers (f64) to the parameter types of `signature`.
+    /// `skip_params` skips leading parameters that are not passed from JS (e.g. `self`).
+    fn normalize_args_for_signature(
+        signature: &CallableTypeDefinition,
+        args: &mut [ApplyArgument],
+        skip_params: usize,
+    ) {
+        signature
+            .parameters
+            .iter()
+            .skip(skip_params)
+            .map(|(_, ty)| ty)
+            .zip(args.iter_mut())
+            .for_each(|(ty, arg)| {
+                if let Type::Definition(TypeDefinitionWithMetadata{definition: TypeDefinition::CoreType(core_id), ..}) = ty &&
+                    let Some(num) = arg.value.try_as::<f64>() {
+                    match core_id {
+                        CoreLibTypeId::Base(CoreLibBaseTypeId::Integer) => {
+                            arg.value = CoreValue::Integer(Integer::from(*num as i64)).into();
+                        }
+                        CoreLibTypeId::Base(CoreLibBaseTypeId::Decimal) => {
+                            arg.value = CoreValue::TypedDecimal(TypedDecimal::Decimal(Decimal::from(*num))).into();
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::U8)) => {
+                            arg.value = ValueContainer::from(*num as u8);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::U16)) => {
+                            arg.value = ValueContainer::from(*num as u16);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::U32)) => {
+                            arg.value = ValueContainer::from(*num as u32);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::U64)) => {
+                            arg.value = ValueContainer::from(*num as u64);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::U128)) => {
+                            arg.value = ValueContainer::from(*num as u128);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::I8)) => {
+                            arg.value = ValueContainer::from(*num as i8);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::I16)) => {
+                            arg.value = ValueContainer::from(*num as i16);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::I32)) => {
+                            arg.value = ValueContainer::from(*num as i32);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::I64)) => {
+                            arg.value = ValueContainer::from(*num as i64);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Integer(IntegerTypeVariant::I128)) => {
+                            arg.value = ValueContainer::from(*num as i128);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Decimal(DecimalTypeVariant::F32)) => {
+                            arg.value = ValueContainer::from(*num as f32);
+                        }
+                        CoreLibTypeId::Variant(CoreLibVariantTypeId::Decimal(DecimalTypeVariant::DBig)) => {
+                            arg.value = CoreValue::TypedDecimal(TypedDecimal::Decimal(Decimal::from(*num))).into();
+                        }
+                        _ => {}
+                    }
+                }
+            });
+    }
+
+    fn normalize_fn_params(&self, callee: &ValueContainer, args: &mut [ApplyArgument]) {
+        if let Some(callable) = callee.value_container().try_as::<Callable>() {
+            Self::normalize_args_for_signature(&callable.signature, args, 0);
+        }
+    }
+
+    fn normalize_method_params(&self, callee: &ValueContainer, method_name: &str, args: &mut [ApplyArgument]) {
+        if let Some(signature) = callee.try_get_method_signature(method_name, &self.runtime) {
+            // instance methods: first parameter is `self`
+            Self::normalize_args_for_signature(&signature, args, 1);
+        }
     }
 
     fn get_callee_and_args_from_js_values(
@@ -364,29 +455,32 @@ impl JSDIFInterface {
     ) -> Result<(ValueContainer, Vec<ApplyArgument>), JsError> {
         let callee: ValueContainer = from_js_dif(
             callee,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         )?;
         let js_array: Array = args.into();
-        let args = js_array
+        let mut args = js_array
             .to_vec()
             .into_iter()
             .map(|v| {
                 from_js_dif::<ValueContainer>(
                     v,
-                    &self.shared_values_cache(),
+                    self.shared_values_cache(),
                     self.runtime.shared_references_cache_refcell(),
                 )
                 .map(|v| ApplyArgument::from(v))
             })
             .collect::<Result<Vec<ApplyArgument>, _>>()?;
+
+        self.normalize_fn_params(&callee, &mut args);
+
         Ok((callee, args))
     }
 
     pub fn create_pointer(&self, value: JsValue) -> Result<String, JsError> {
         let value: BaseSharedValueContainer = from_js_dif(
             value,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         )?;
         Ok(self.dif_interface.create_pointer(value).to_address_string())
@@ -404,7 +498,7 @@ impl JSDIFInterface {
             .map_err(js_error)?;
         Ok(to_js_dif(
             &*result.base_shared_container(),
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
     }
@@ -451,7 +545,7 @@ impl JSDIFInterface {
 
         Ok(to_js_dif(
             &inspector,
-            &self.shared_values_cache(),
+            self.shared_values_cache(),
             self.runtime.shared_references_cache_refcell(),
         ))
     }

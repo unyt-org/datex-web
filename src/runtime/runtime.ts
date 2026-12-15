@@ -64,9 +64,12 @@ export class Runtime {
         const { deviceType, versions } = await getDeviceTypeAndVersions();
         versions.datex_web = VERSION;
 
+        // TOOD: pass env
+        const envDIF = DIFHandler.convertJSValueToDIFValueContainer({});
+
         // workaround: temp dif handler without runtime to convert config to DIF
         const configDIF = DIFHandler.convertJSValueToDIFValueContainer(config);
-        const jsRuntime = await create_runtime(configDIF, debugConfig, deviceType, Object.entries(versions));
+        const jsRuntime = await create_runtime(configDIF, envDIF, debugConfig, deviceType, Object.entries(versions));
         return new Runtime(jsRuntime);
     }
 

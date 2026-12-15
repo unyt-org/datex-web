@@ -73,6 +73,7 @@ impl JSDebugConfig {
 #[wasm_bindgen]
 pub async fn create_runtime(
     config: JsValue,
+    env: JsValue,
     debug_config: JsValue,
     device_type: String,
     datex_web_version: JsValue,
@@ -93,6 +94,7 @@ pub async fn create_runtime(
 
     JSRuntime::run(
         config,
+        env,
         device_type,
         IndexMap::from_iter(versions.into_iter()),
     )
