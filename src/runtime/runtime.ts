@@ -11,6 +11,7 @@ import { DIFHandler } from "../dif/dif-handler.ts";
 import {
     OwnedSharedContainer,
     type ReferencedSharedContainer,
+    type SharedContainer,
     SharedContainerMutability,
 } from "../shared-container/mod.ts";
 import type { FlatResult, TreeResult } from "./types.ts";
@@ -397,7 +398,8 @@ export class Runtime {
      * @param value The JS value to store in the pointer.
      * @param allowedType Optional DIF type container to restrict the type of the pointer.
      * @param mutability Optional mutability of the reference (default is Mutable).
-     * @returns A owned shared container wrapper containing the value. Independent of the structure in JS.
+     * @returns An owned shared container wrapper containing the value. If the value is already shared,
+     * the existing container is returned as is.
      */
     public createSharedValueFromJSValue<
         V,
@@ -406,7 +408,7 @@ export class Runtime {
         value: V,
         allowedType: DIFTypeDefinition | null = null,
         mutability: M = SharedContainerMutability.Mutable as M,
-    ): OwnedSharedContainer<V, M> {
+    ): SharedContainer<V, M> {
         return this.#difHandler.createSharedValueFromJSValue(
             value,
             allowedType,
@@ -490,6 +492,6 @@ export class Runtime {
             value,
             undefined,
             SharedContainerMutability.Mutable,
-        ) as OwnedSharedContainer<T>; // FIXME make sure this is an OwnedSharedContainer
+        ) as unknown as OwnedSharedContainer<T>; // FIXME make sure this is an OwnedSharedContainer
     }
 }

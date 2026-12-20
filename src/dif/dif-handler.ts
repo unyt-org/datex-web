@@ -595,7 +595,7 @@ export class DIFHandler {
             ),
         );
         if (result === undefined) return result;
-        return this.collapseReferenceSharedContainer(this.resolveDIFValueContainer(result));
+        return this.collapseReferencedSharedContainer(this.resolveDIFValueContainer(result));
     }
 
     /**
@@ -614,7 +614,7 @@ export class DIFHandler {
             ),
         );
         if (result === undefined) return result;
-        return this.collapseReferenceSharedContainer(this.resolveDIFValueContainer(result));
+        return this.collapseReferencedSharedContainer(this.resolveDIFValueContainer(result));
     }
 
     /**
@@ -1332,15 +1332,23 @@ return ${actualName};
         value: V,
         allowedType: DIFTypeDefinition | null = null,
         mutability: M = SharedContainerMutability.Mutable as M,
-    ): OwnedSharedContainer<V, M> {
-        const pointerAddress = this.getPointerAddressForValue(value as unknown as CachedSharedContainer);
-        if (pointerAddress) {
-            throw new Error(
-                `Value is already bound to a reference ($${pointerAddress}). Cannot create a new reference for the same value.`,
-            );
+    ): SharedContainer<V, M> {
+        // already a shared container wrapper -> keep it as is
+        if (value instanceof OwnedSharedContainer || value instanceof ReferencedSharedContainer) {
+            return value as unknown as SharedContainer<V, M>;
         }
 
+        // conversion may already yield a shared value, keep it instead of wrapping in new container
         const difValue = this.convertJSValueToDIFValueContainer(value);
+        if (isSharedValueContainer(difValue)) {
+            const [ownership, address] = splitPointerAddressWithOwnership(difValue._);
+            const cached = this.getCachedStateForSharedContainer<V>(address, ownership);
+            if (cached === "not_cached" || cached === "insufficient_ownership") {
+                throw new Error(`Could not resolve existing shared container $${address} (${cached})`);
+            }
+            return cached as SharedContainer<V, M>;
+        }
+
         const ptrAddress = this.constructSharedValue(
             difValue,
             mutability,
@@ -1398,7 +1406,7 @@ return ${actualName};
      * Collapses a value to its underlying value if it is a {@link ReferencedSharedContainer}, otherwise returns the value as is.
      * @param value
      */
-    public collapseReferenceSharedContainer(value: unknown): unknown {
+    public collapseReferencedSharedContainer(value: unknown): unknown {
         if (value instanceof ReferencedSharedContainer) {
             return value.value; // equivalent to SharedRef<T>
         } else {
@@ -1648,7 +1656,10 @@ return ${actualName};
         } satisfies DIFCallableTypeDefinition;
 
         const wrapperFn = (args: DIFValueContainer[]) => {
-            return callable(...args.map((arg) => this.resolveDIFValueContainer(arg)));
+            // collapse ReferencedSharedContainer args to their underlying JS values
+            return callable(
+                ...args.map((arg) => this.collapseReferencedSharedContainer(this.resolveDIFValueContainer(arg))),
+            );
         };
         const address = this.#handle.register_callable(
             wrapperFn,
