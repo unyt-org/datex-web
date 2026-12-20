@@ -58,6 +58,7 @@ export function createPCMPlaybackTrack(): AudioStreamTrack {
 
     ctx.audioWorklet.addModule(workletUrl()).then(() => {
         node = new AudioWorkletNode(ctx, "pcm-playback");
+        node.onprocessorerror = (e) => console.error("pcm-playback failed", e);
         node.connect(destination);
         pending.splice(0).forEach(post);
     });
@@ -79,6 +80,7 @@ async function capturePCM(track: AudioStreamTrack, onPCM: (pcm: Int16Array) => v
 
     const source = ctx.createMediaStreamSource(new MediaStream([track]));
     const node = new AudioWorkletNode(ctx, "pcm-capture");
+    node.onprocessorerror = (e) => console.error("pcm-capture failed", e);
 
     node.port.onmessage = (e) => {
         const f32 = e.data as Float32Array;
@@ -89,7 +91,6 @@ async function capturePCM(track: AudioStreamTrack, onPCM: (pcm: Int16Array) => v
         }
         onPCM(i16);
     };
-    node.onprocessorerror = (e) => console.error("pcm-capture failed", e);
 
     source.connect(node);
     return () => ctx.close();
