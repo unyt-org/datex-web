@@ -216,6 +216,7 @@ impl JSRuntime {
                 RemoteExecutionOptions {
                     mark_as_debug,
                     is_end_of_context: true,
+                    expects_response: true,
                 },
             )
             .await
