@@ -297,6 +297,11 @@ export class Runtime {
         return result;
     }
 
+
+    public setEndpointProperty(name: string, value: unknown): void {
+        this.#runtime.set_endpoint_property(name, this.#difHandler.convertJSValueToDIFValueContainer(value));
+    }
+
     /**
      * Creates a new Inspector instance on the specified endpoint.
      * @param endpoint

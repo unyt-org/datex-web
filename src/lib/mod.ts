@@ -6,3 +6,4 @@
 
 export * from "./js-core-types/mod.ts";
 export * from "./special-core-types/mod.ts";
+export * from "./web-api-types/mod.ts";

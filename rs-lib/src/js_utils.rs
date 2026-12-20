@@ -1,3 +1,4 @@
+use datex_core::values::value::Value;
 use core::{
     cell::RefCell,
     fmt::{Debug, Display},
@@ -19,7 +20,7 @@ use datex_core::{
     values::value_container::ValueContainer,
 };
 use serde::Deserialize;
-use wasm_bindgen::{JsError, JsValue};
+use wasm_bindgen::{JsError, JsCast, JsValue};
 use web_sys::js_sys::{self, Array, ArrayBuffer, Object, Reflect};
 
 pub trait TryAsByteSlice {
@@ -136,13 +137,45 @@ pub fn from_js_dif<'de, T: DeserializeWithSerdeContext<'de>>(
     value_cache: &RefCell<SharedValuesCache>,
     references_cache: &RefCell<SharedReferencesCache>,
 ) -> Result<T, JsError> {
+    let value = value.into();
+
     let ctx = SerdeContext::new(value_cache, references_cache);
     T::deserialize_with_ctx(
         &ctx,
-        serde_wasm_bindgen::Deserializer::from(value.into()),
+        serde_wasm_bindgen::Deserializer::from(value),
     )
     .map_err(js_error)
 }
+
+
+/// Converts JS Uint8Array, Uint16Array, Uint32Array, Float32Array, Float64Array, etc. directly to a ValueContainer containing a native Vec<T> of the corresponding type.
+fn special_js_values_to_value_container(value: &JsValue) -> Option<Value> {
+    macro try_as {
+        ($($js:ty),* $(,)?) => {
+            $(
+                if let Some(arr) = value.dyn_ref::<$js>() {
+                    return Some(Value::native(arr.to_vec()));
+                }
+            )*
+        }
+    }
+
+    try_as![
+        js_sys::Int8Array,
+        js_sys::Uint8Array,
+        js_sys::Uint8ClampedArray,
+        js_sys::Int16Array,
+        js_sys::Uint16Array,
+        js_sys::Int32Array,
+        js_sys::Uint32Array,
+        js_sys::BigInt64Array,
+        js_sys::BigUint64Array,
+        js_sys::Float32Array,
+        js_sys::Float64Array,
+    ];
+    None
+}
+
 
 /// Convert a DIF format JsValue to a [ValueContainer] and then to a concrete type [T] using the [ConvertValueContainer] trait,
 /// using the DIF cache for resolving shared containers
@@ -154,6 +187,12 @@ pub fn from_js_dif_value_container<
     value_cache: &RefCell<SharedValuesCache>,
     references_cache: &RefCell<SharedReferencesCache>,
 ) -> Result<T, JsError> {
+    let value = value.into();
+    if let Some(special_value) = special_js_values_to_value_container(&value) {
+        return T::try_convert_from_value_container(special_value.to_value_container())
+            .map_err(|_| js_error("Failed to convert ValueContainer to target type"));
+    }
+
     // FIXME: (optimization) - for structural types, we should be able to transparently deserialize/serialize directly to T, only for entity types we need to go through ValueContainer.
     // So we can decide based on the classification of T if we want to go through ValueContainer or not
     let value_container: ValueContainer =

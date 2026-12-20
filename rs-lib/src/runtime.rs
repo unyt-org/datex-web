@@ -293,6 +293,13 @@ impl JSRuntime {
         Ok(value_to_source_code(&value_container, decompile_options))
     }
 
+    /// Sets a property on the runtime's endpoint.
+    pub fn set_endpoint_property(&self, name: String, value: JsValue) -> Result<(), JsError> {
+        let value_container = self.js_value_to_value_container(value)?;
+        self.runtime.set_endpoint_property(&name, value_container);
+        Ok(())
+    }
+
     /// Converts a list of [JsValue]s to a list of [ValueContainer], using the DIF cache for resolving shared containers if necessary
     fn js_values_to_value_containers(
         &self,

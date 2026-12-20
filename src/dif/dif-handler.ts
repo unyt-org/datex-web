@@ -14,7 +14,7 @@ import {
     type DIFCoreValueCallable,
     type DIFCoreValueEntityTypeDefinition,
     type DIFInMemoryValue,
-    type DIFOptionalValueContainer,
+    type DIFOptionalValueContainer, DIFRawValue,
     type DIFSharedValue,
     type DIFTaggedValue,
     type DIFTypeDefinition,
@@ -46,13 +46,13 @@ import { DIFSharedContainerOwnership } from "./types/type.ts";
 import type { DIFUpdateReturn } from "./types/update.ts";
 import { appendEntry, clear, deleteEntry, listSplice, replace, setArrayEntry, setEntry } from "./update.ts";
 import { JsLibTypeAddress } from "./js-lib.ts";
-import { registerCoreTypeBindings } from "../lib/mod.ts";
+import {DATEX_PROXIED_STREAM, registerCoreTypeBindings} from "../lib/mod.ts";
 import { OwnedSharedContainer } from "../shared-container/owned.ts";
 import { EMPTY_TAG, Tagged } from "../lib/special-core-types/tagged.ts";
 import { ibig } from "./helpers/mod.ts";
 import { getCoreLibTypeIdForJSValue } from "./helpers/type-id.ts";
 import {
-    classificationHasImpl,
+    classificationHasImpl, createDIFValueWithClassification, createDIFValueWithImplClassification,
     createDIFValueWithTag,
     isSharedValueContainer,
     tryGetClassification,
@@ -1515,7 +1515,35 @@ return ${actualName};
                 throw new Error("Could not find shared container in cache for value " + ref.pointerAddress);
             }
         }
-        // TODO: handle custom types
+        // TODO: handle custom types e.g. ReadableStream
+        // if (value instanceof MediaStreamTrack) {
+        //     return createDIFValueWithImplClassification(
+        //         [CoreLibTypeId.Receiver, null],
+        //         [JsLibTypeAddress.audio_stream_track],
+        //     )
+        // }
+
+        if (value instanceof ReadableStream) {
+            if (!difHandlerInstance) {
+                throw new Error(
+                    "Cannot register ReadableStream without a DIFHandler instance",
+                );
+            }
+
+            if (!(value as any)[DATEX_PROXIED_STREAM]) {
+                difHandlerInstance.registerReceiver(value);
+                const existingReference = difHandlerInstance.tryGetReferenceMetadata(value as CachedSharedContainer);
+                if (!existingReference) {
+                    throw new Error(
+                        "Failed to register ReadableStream and retrieve its reference metadata",
+                    );
+                }
+                return difHandlerInstance.generateDIFValueContainerForCachedPointer(existingReference.address);
+            }
+            else {
+                unimplemented("readable stream") // TODO: can this case even happen? If so, we need to handle it
+            }
+        }
 
         // core lib prefixed dif core types
         if (value === null) {
@@ -1633,6 +1661,20 @@ return ${actualName};
             callable,
             SharedContainerMutability.Immutable,
             DIFSharedContainerOwnership.ImmutableRef,
+        );
+    }
+
+    private registerReceiver(
+        readableStream: ReadableStream
+    ) {
+        const address = this.#handle.register_receiver(
+            readableStream
+        ) as PointerAddress;
+        this.initSharedValue(
+            address,
+            readableStream,
+            SharedContainerMutability.Mutable,
+            DIFSharedContainerOwnership.MutableRef,
         );
     }
 

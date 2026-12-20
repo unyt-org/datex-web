@@ -4,6 +4,8 @@ import type { TypeBindingDefinition } from "../../dif/type-registry.ts";
 
 const readableStreamControllers = new WeakMap<ReadableStream<unknown>, ReadableStreamDefaultController<unknown>>();
 
+export const DATEX_PROXIED_STREAM = Symbol("DATEX_PROXIED_STREAM");
+
 export const readableStreamTypeBinding: TypeBindingDefinition<ReadableStream<unknown>> = {
     coreLibTypeId: CoreLibTypeId.Receiver,
     jsClass: ReadableStream as unknown as new (...args: unknown[]) => ReadableStream<unknown>,
@@ -15,6 +17,7 @@ export const readableStreamTypeBinding: TypeBindingDefinition<ReadableStream<unk
                 readableStreamControllers.set(target, controller);
             },
         });
+        readableStream[DATEX_PROXIED_STREAM] = true;
 
         return {
             value: readableStream,

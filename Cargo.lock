@@ -592,6 +592,7 @@ dependencies = [
  "futures",
  "futures-channel",
  "futures-timer",
+ "futures-util",
  "gloo-timers 0.3.0",
  "indexmap 2.14.2",
  "js-sys",
@@ -612,6 +613,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
  "wasm-logger",
+ "wasm-streams",
  "web-sys",
 ]
 
@@ -3077,6 +3079,19 @@ checksum = "074649a66bb306c8f2068c9016395fa65d8e08d2affcbf95acf3c24c3ab19718"
 dependencies = [
  "log",
  "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "wasm-streams"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "434504846030952e6c0d1e0abf6cb4be16f56e129a9af54a4452d5a2a40f84b1"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
