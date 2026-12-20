@@ -19,5 +19,5 @@ export function registerCoreTypeBindings(
     registry.registerTypeBinding(arrayTypeBinding);
     registry.registerTypeBinding(mapOrObjectTypeBinding);
     registry.registerTypeBinding(readableStreamTypeBinding);
-    // registry.registerTypeBinding(audioStreamTrackTypeBinding);
+    registry.registerTypeBinding(audioStreamTrackTypeBinding);
 }

@@ -169,9 +169,14 @@ impl JSDIFInterface {
         ))
     }
 
-    pub fn register_receiver(&self, stream: ReadableStream) -> Result<String, JsError> {
+    pub fn register_receiver(&self, stream: ReadableStream, impls: Vec<String>) -> Result<String, JsError> {
+        let impls = impls
+            .iter()
+            .map(|address| PointerAddress::try_from(address.as_str()).map_err(js_error))
+            .collect::<Result<Vec<_>, _>>()?;
         let address = self.dif_interface.register_receiver(
             Receiver::<ValueContainer>::new_with_datex_updates(),
+            impls,
         );
         let container_ref = self.dif_interface.cache.borrow()
             .try_get_shared_container_mutable_reference(&address.clone().into())

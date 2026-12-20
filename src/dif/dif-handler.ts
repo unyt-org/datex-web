@@ -47,6 +47,7 @@ import type { DIFUpdateReturn } from "./types/update.ts";
 import { appendEntry, clear, deleteEntry, listSplice, replace, setArrayEntry, setEntry } from "./update.ts";
 import { JsLibTypeAddress } from "./js-lib.ts";
 import {DATEX_PROXIED_STREAM, registerCoreTypeBindings} from "../lib/mod.ts";
+import { audioStreamTrackToPCMStream, createPCMPlaybackTrack, isAudioStreamTrack } from "../lib/web-api-types/audio-stream-track.ts";
 import { OwnedSharedContainer } from "../shared-container/owned.ts";
 import { EMPTY_TAG, Tagged } from "../lib/special-core-types/tagged.ts";
 import { ibig } from "./helpers/mod.ts";
@@ -229,6 +230,19 @@ export class DIFHandler {
             this.#handle.remove_stored_vec(address);
         },
     );
+
+    private static readonly inMemoryArrayTypes = new Map<CoreLibTypeId, {
+        new (buffer: ArrayBufferLike, byteOffset: number, length: number): ArrayBufferView;
+    }>([
+        [CoreLibTypeId.integer_u8, Uint8Array],
+        [CoreLibTypeId.integer_u16, Uint16Array],
+        [CoreLibTypeId.integer_u32, Uint32Array],
+        [CoreLibTypeId.integer_u64, BigUint64Array],
+        [CoreLibTypeId.integer_i8, Int8Array],
+        [CoreLibTypeId.integer_i16, Int16Array],
+        [CoreLibTypeId.integer_i32, Int32Array],
+        [CoreLibTypeId.integer_i64, BigInt64Array],
+    ]);
 
     /**
      * Internal property
@@ -650,6 +664,8 @@ export class DIFHandler {
             // special JS undefined value
             if (classificationHasImpl(classification, JsLibTypeAddress.undefined)) {
                 return undefined as T;
+            } else if (classificationHasImpl(classification, JsLibTypeAddress.audio_stream_track)) {
+                return createPCMPlaybackTrack() as T;
             } else if (classification[0]) {
                 return this.instantiateEntityInstance(classification[0], value.v) as T;
             } else {
@@ -698,13 +714,13 @@ export class DIFHandler {
         value: DIFInMemoryValue,
     ): unknown {
         const [_, type, count, address] = value;
-        if (type === CoreLibTypeId.integer_u8) {
-            const array = new Uint8Array(memory.buffer, address, count);
-            this.#bufferFinalizationRegistry.register(array, address);
-            return array;
-        } else {
+        const ArrayType = DIFHandler.inMemoryArrayTypes.get(type);
+        if (!ArrayType) {
             unimplemented("resolveDIFInMemoryValue for type " + type);
         }
+        const array = new ArrayType(memory.buffer, address, count);
+        this.#bufferFinalizationRegistry.register(array, address);
+        return array;
     }
 
     private resolveDIFCoreValue(
@@ -1054,7 +1070,11 @@ return ${actualName};
                 value.constructor &&
                 this.getPointerAddressForValue(value.constructor as unknown as SharedRef<object>) != null;
 
-            typeBinding = isEntityType ? null : this.type_registry.getTypeBindingByCoreLibTypeId(coreLibId);
+            typeBinding = isEntityType ? null : (
+                this.type_registry.getTypeBindingForJSClass(
+                    (value as object).constructor as new (...args: unknown[]) => object,
+                ) ?? this.type_registry.getTypeBindingByCoreLibTypeId(coreLibId)
+            );
 
             if (typeBinding) {
                 const { value: proxifiedValue, metadata: newMetadata } = typeBinding
@@ -1531,13 +1551,22 @@ return ${actualName};
                 throw new Error("Could not find shared container in cache for value " + ref.pointerAddress);
             }
         }
-        // TODO: handle custom types e.g. ReadableStream
-        // if (value instanceof MediaStreamTrack) {
-        //     return createDIFValueWithImplClassification(
-        //         [CoreLibTypeId.Receiver, null],
-        //         [JsLibTypeAddress.audio_stream_track],
-        //     )
-        // }
+        // TODO: outsource custom types handling
+        if (isAudioStreamTrack(value)) {
+            if (!difHandlerInstance) {
+                throw new Error("Cannot register AudioStreamTrack without a DIFHandler instance");
+            }
+            difHandlerInstance.registerReceiver(
+                audioStreamTrackToPCMStream(value),
+                [JsLibTypeAddress.audio_stream_track],
+                value,
+            );
+            const existingReference = difHandlerInstance.tryGetReferenceMetadata(value as CachedSharedContainer);
+            if (!existingReference) {
+                throw new Error("Failed to register AudioStreamTrack and retrieve its reference metadata");
+            }
+            return difHandlerInstance.generateDIFValueContainerForCachedPointer(existingReference.address);
+        }
 
         if (value instanceof ReadableStream) {
             if (!difHandlerInstance) {
@@ -1684,14 +1713,17 @@ return ${actualName};
     }
 
     private registerReceiver(
-        readableStream: ReadableStream
+        readableStream: ReadableStream,
+        impls: PointerAddress[] = [],
+        jsValue: unknown = readableStream,
     ) {
         const address = this.#handle.register_receiver(
-            readableStream
+            readableStream,
+            impls,
         ) as PointerAddress;
         this.initSharedValue(
             address,
-            readableStream,
+            jsValue,
             SharedContainerMutability.Mutable,
             DIFSharedContainerOwnership.MutableRef,
         );
