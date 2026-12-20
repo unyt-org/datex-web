@@ -1338,7 +1338,15 @@ return ${actualName};
             return value as unknown as SharedContainer<V, M>;
         }
 
-        // conversion may already yield a shared value, keep it instead of wrapping in new container
+        // a JS value that is already owned by a shared container can not get a second owner
+        const boundAddress = this.getPointerAddressForValue(value as unknown as CachedSharedContainer);
+        if (boundAddress && this.#cache.get(boundAddress)?.maxOwnership === DIFSharedContainerOwnership.Owned) {
+            throw new Error(
+                `Value is already bound to a reference ($${boundAddress}). Cannot create a new reference for the same value.`,
+            );
+        }
+
+        // conversion may already yield a shared value (e.g. ReadableStream or functions), keep it instead of wrapping in new container
         const difValue = this.convertJSValueToDIFValueContainer(value);
         if (isSharedValueContainer(difValue)) {
             const [ownership, address] = splitPointerAddressWithOwnership(difValue._);

@@ -41,6 +41,7 @@ use datex_core::values::core_values::decimal::typed_decimal::{DecimalTypeVariant
 use datex_core::values::core_values::integer::Integer;
 use datex_core::values::core_values::integer::typed_integer::IntegerTypeVariant;
 use datex_core::values::core_values::receiver::Receiver;
+use datex_core::values::core_values::sender::Sender;
 use futures_util::StreamExt;
 use js_sys::futures::spawn_local;
 use wasm_bindgen::{JsError, JsValue, prelude::*};
@@ -168,41 +169,29 @@ impl JSDIFInterface {
         ))
     }
 
-    pub fn register_receiver(
-        &self,
-        stream: ReadableStream,
-    ) -> Result<String, JsError> {
+    pub fn register_receiver(&self, stream: ReadableStream) -> Result<String, JsError> {
+        let address = self.dif_interface.register_receiver(
+            Receiver::<ValueContainer>::new_with_datex_updates(),
+        );
+        let container_ref = self.dif_interface.cache.borrow()
+            .try_get_shared_container_mutable_reference(&address.clone().into())
+            .map_err(js_error)?;
+        // Safety: container was just created with a Receiver<ValueContainer>
+        let mut sender = unsafe { Sender::<ValueContainer>::new_with_remote_receiver(&container_ref) };
+
         let mut chunks = wasm_streams::ReadableStream::from_raw(stream).into_stream();
-        let (mut sender, receiver) = create_unbounded_channel::<ValueContainer>();
-
         let self_clone = self.clone();
-
         spawn_local(async move {
-            while let Some(chunk) = chunks.next().await {
-                match chunk {
-                    Ok(data) => {
-                        let value_container: ValueContainer = from_js_dif_value_container(
-                            data,
-                            self_clone.shared_values_cache(),
-                            self_clone.runtime.shared_references_cache_refcell(),
-                        ).unwrap();
-                        sender.send(value_container).await.unwrap();
-                    }
-                    Err(e) => {
-                        // Handle the error
-                        eprintln!("Error reading from stream: {:?}", e);
-                    }
-                }
+            while let Some(Ok(data)) = chunks.next().await {
+                let Ok(vc) = from_js_dif_value_container(
+                    data,
+                    self_clone.shared_values_cache(),
+                    self_clone.runtime.shared_references_cache_refcell(),
+                ) else { continue };
+                if sender.send(vc).is_err() { break; }
             }
         });
-
-        let receiver = Receiver::<ValueContainer>::new_with_local_sender(receiver);
-
-        Ok(self
-            .dif_interface
-            .register_receiver(receiver)
-            .to_address_string()
-        )
+        Ok(address.to_address_string())
     }
 
     pub fn register_callable(
