@@ -904,13 +904,13 @@ impl TypeFolder for TsTypeFolder {
                         vec![],
                     )?
                     .into()),
-                CoreLibBaseTypeId::Sender => Ok(self
+                CoreLibBaseTypeId::StreamSink => Ok(self
                     .register_external_type_reference(
                         "WritableStream",
                         vec![ts_unknown()],
                     )?
                     .into()),
-                CoreLibBaseTypeId::Receiver => Ok(self
+                CoreLibBaseTypeId::StreamSource => Ok(self
                     .register_external_type_reference(
                         "ReadableStream",
                         vec![ts_unknown()],
