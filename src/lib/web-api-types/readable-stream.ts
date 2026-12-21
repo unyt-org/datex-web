@@ -7,7 +7,7 @@ const readableStreamControllers = new WeakMap<ReadableStream<unknown>, ReadableS
 export const DATEX_PROXIED_STREAM = Symbol("DATEX_PROXIED_STREAM");
 
 export const readableStreamTypeBinding: TypeBindingDefinition<ReadableStream<unknown>> = {
-    coreLibTypeId: CoreLibTypeId.Receiver,
+    coreLibTypeId: CoreLibTypeId.StreamSource,
     jsClass: ReadableStream as unknown as new (...args: unknown[]) => ReadableStream<unknown>,
     bind(target) {
         const metadata: CustomReferenceMetadata = {};

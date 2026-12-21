@@ -40,8 +40,8 @@ use datex_core::values::core_values::decimal::Decimal;
 use datex_core::values::core_values::decimal::typed_decimal::{DecimalTypeVariant, TypedDecimal};
 use datex_core::values::core_values::integer::Integer;
 use datex_core::values::core_values::integer::typed_integer::IntegerTypeVariant;
-use datex_core::values::core_values::receiver::Receiver;
-use datex_core::values::core_values::sender::Sender;
+use datex_core::values::core_values::stream_source::StreamSource;
+use datex_core::values::core_values::stream_sink::StreamSink;
 use futures_util::StreamExt;
 use js_sys::futures::spawn_local;
 use wasm_bindgen::{JsError, JsValue, prelude::*};
@@ -169,20 +169,20 @@ impl JSDIFInterface {
         ))
     }
 
-    pub fn register_receiver(&self, stream: ReadableStream, impls: Vec<String>) -> Result<String, JsError> {
+    pub fn register_stream_source(&self, stream: ReadableStream, impls: Vec<String>) -> Result<String, JsError> {
         let impls = impls
             .iter()
             .map(|address| PointerAddress::try_from(address.as_str()).map_err(js_error))
             .collect::<Result<Vec<_>, _>>()?;
-        let address = self.dif_interface.register_receiver(
-            Receiver::<ValueContainer>::new_with_datex_updates(),
+        let address = self.dif_interface.register_stream_source(
+            StreamSource::<ValueContainer>::new_with_datex_updates(),
             impls,
         );
         let container_ref = self.dif_interface.cache.borrow()
             .try_get_shared_container_mutable_reference(&address.clone().into())
             .map_err(js_error)?;
-        // Safety: container was just created with a Receiver<ValueContainer>
-        let mut sender = unsafe { Sender::<ValueContainer>::new_with_remote_receiver(&container_ref) };
+        // Safety: container was just created with a StreamSource<ValueContainer>
+        let mut sink = unsafe { StreamSink::<ValueContainer>::new_with_remote_source(&container_ref) };
 
         let mut chunks = wasm_streams::ReadableStream::from_raw(stream).into_stream();
         let self_clone = self.clone();
@@ -193,7 +193,7 @@ impl JSDIFInterface {
                     self_clone.shared_values_cache(),
                     self_clone.runtime.shared_references_cache_refcell(),
                 ) else { continue };
-                if sender.send(vc).is_err() { break; }
+                if sink.send(vc).is_err() { break; }
             }
         });
         Ok(address.to_address_string())

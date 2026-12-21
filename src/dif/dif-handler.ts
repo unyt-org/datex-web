@@ -892,9 +892,9 @@ return ${actualName};
         } else if (type_id === CoreLibTypeId.EntityTypeDefinition) {
             const typeDef = raw_value as DIFCoreValueEntityTypeDefinition;
             return createClassForEntityType(typeDef, this);
-        } else if (type_id === CoreLibTypeId.Receiver) {
+        } else if (type_id === CoreLibTypeId.StreamSource) {
             return new ReadableStream();
-        } else if (type_id === CoreLibTypeId.Sender) {
+        } else if (type_id === CoreLibTypeId.StreamSink) {
             return new WritableStream();
         }
 
@@ -1556,7 +1556,7 @@ return ${actualName};
             if (!difHandlerInstance) {
                 throw new Error("Cannot register AudioStreamTrack without a DIFHandler instance");
             }
-            difHandlerInstance.registerReceiver(
+            difHandlerInstance.registerStreamSource(
                 audioStreamTrackToPCMStream(value),
                 [JsLibTypeAddress.audio_stream_track],
                 value,
@@ -1576,7 +1576,7 @@ return ${actualName};
             }
 
             if (!(value as any)[DATEX_PROXIED_STREAM]) {
-                difHandlerInstance.registerReceiver(value);
+                difHandlerInstance.registerStreamSource(value);
                 const existingReference = difHandlerInstance.tryGetReferenceMetadata(value as CachedSharedContainer);
                 if (!existingReference) {
                     throw new Error(
@@ -1712,12 +1712,12 @@ return ${actualName};
         );
     }
 
-    private registerReceiver(
+    private registerStreamSource(
         readableStream: ReadableStream,
         impls: PointerAddress[] = [],
         jsValue: unknown = readableStream,
     ) {
-        const address = this.#handle.register_receiver(
+        const address = this.#handle.register_stream_source(
             readableStream,
             impls,
         ) as PointerAddress;

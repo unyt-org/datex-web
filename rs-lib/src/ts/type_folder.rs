@@ -32,7 +32,7 @@ use datex_core::{
             collection::type_definition::{
                 ListCollectionTypeDefinition,
                 ListSliceCollectionTypeDefinition, MapCollectionTypeDefinition,
-                ReceiverTypeDefinition, SenderTypeDefinition,
+                StreamSinkTypeDefinition, StreamSourceTypeDefinition,
             },
             impl_type::ImplMarkers,
             intersection::IntersectionTypeDefinition,
@@ -996,7 +996,7 @@ impl TypeFolder for TsTypeFolder {
 
     fn fold_sender(
         &mut self,
-        source: &SenderTypeDefinition,
+        sink: &StreamSinkTypeDefinition,
         item: Self::Output,
     ) -> Result<Self::Output, Self::Error> {
         Ok(self
@@ -1008,7 +1008,7 @@ impl TypeFolder for TsTypeFolder {
     }
     fn fold_receiver(
         &mut self,
-        source: &ReceiverTypeDefinition,
+        source: &StreamSourceTypeDefinition,
         item: Self::Output,
     ) -> Result<Self::Output, Self::Error> {
         Ok(self
