@@ -100,7 +100,7 @@ const workletCode = `
 class PCMCapture extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.buf = new Float32Array(512);
+    this.buf = new Float32Array(1600);
     this.len = 0;
   }
   process(inputs) {
@@ -114,7 +114,7 @@ class PCMCapture extends AudioWorkletProcessor {
         i += n;
         if (this.len === this.buf.length) {
           this.port.postMessage(this.buf, [this.buf.buffer]);
-          this.buf = new Float32Array(512);
+          this.buf = new Float32Array(1600);
           this.len = 0;
         }
       }
