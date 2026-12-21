@@ -126,29 +126,62 @@ class PCMCapture extends AudioWorkletProcessor {
 class PCMPlayback extends AudioWorkletProcessor {
   constructor() {
     super();
+    this.prebuffer = sampleRate * 0.12;
+    this.maxBuffer = sampleRate * 0.3;
+    this.fadeStep = 1 / (sampleRate * 0.002);
     this.queue = [];
     this.offset = 0;
+    this.buffered = 0;
+    this.avgLevel = this.prebuffer;
+    this.playing = false;
+    this.gain = 0;
+    this.last = 0;
     this.port.onmessage = (e) => {
       this.queue.push(e.data);
-      let buffered = this.queue.reduce((n, c) => n + c.length, 0) - this.offset;
-      while (buffered > sampleRate * 0.08 && this.queue.length > 1) {
-        buffered -= this.queue.shift().length - this.offset;
-        this.offset = 0;
-      }
+      this.buffered += e.data.length;
+      if (this.buffered > this.maxBuffer) this.trim();
     };
+  }
+  trim() {
+    while (this.queue.length > 1 && this.buffered - (this.queue[0].length - this.offset) >= this.prebuffer) {
+      this.buffered -= this.queue.shift().length - this.offset;
+      this.offset = 0;
+    }
+  }
+  sampleAt(i) {
+    let idx = Math.floor(this.offset) + i;
+    for (const chunk of this.queue) {
+      if (idx < chunk.length) return chunk[idx];
+      idx -= chunk.length;
+    }
+    return this.last;
   }
   process(_inputs, outputs) {
     const out = outputs[0][0];
-    let i = 0;
-    while (i < out.length && this.queue.length) {
-      const chunk = this.queue[0];
-      const n = Math.min(out.length - i, chunk.length - this.offset);
-      out.set(chunk.subarray(this.offset, this.offset + n), i);
-      i += n;
-      this.offset += n;
-      if (this.offset >= chunk.length) { this.queue.shift(); this.offset = 0; }
+    if (!this.playing && this.buffered > this.prebuffer * 1.5) this.trim();
+    this.avgLevel = this.playing
+      ? this.avgLevel + (this.buffered - this.avgLevel) * Math.min(1, out.length / (sampleRate * 0.4))
+      : this.prebuffer;
+    const level = Math.max(-1, Math.min(1, (this.avgLevel - this.prebuffer) / this.prebuffer));
+    const step = 1 + level * 0.02;
+    for (let i = 0; i < out.length; i++) {
+      if (!this.playing && this.buffered >= this.prebuffer) this.playing = true;
+      if (this.playing && this.buffered >= 2) {
+        const frac = this.offset - Math.floor(this.offset);
+        const a = this.sampleAt(0);
+        this.last = a + (this.sampleAt(1) - a) * frac;
+        this.offset += step;
+        this.buffered -= step;
+        while (this.queue.length && this.offset >= this.queue[0].length) {
+          this.offset -= this.queue.shift().length;
+        }
+        this.gain = Math.min(1, this.gain + this.fadeStep);
+      } else {
+        this.playing = false;
+        this.gain = Math.max(0, this.gain - this.fadeStep);
+      }
+      out[i] = this.last * this.gain;
     }
-    out.fill(0, i);
     return true;
   }
 }
