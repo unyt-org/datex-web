@@ -24,11 +24,11 @@ export declare class Inspector {
     public info: RuntimeInfo;
     /**
      * Returns a stream of all global log messages of the endpoint.
-     */ public logs(): Promise<SharedRef<ReadableStream<LogMessage>, SharedContainerMutability.Mutable, SharedReferenceMutability.Mutable>>;
+     */ public logs(): Promise<SharedRef<ReadableStream<LogMessage>, SharedContainerMutability.Mutable, SharedReferenceMutability.Immutable>>;
     /**
      * Returns a stream of all incoming and outgoing blocks on the endpoint
      * (excluding debug blocks).
-     */ public blocks(): Promise<SharedRef<ReadableStream<CapturedBlockData>, SharedContainerMutability.Mutable, SharedReferenceMutability.Mutable>>;
+     */ public blocks(): Promise<SharedRef<ReadableStream<CapturedBlockData>, SharedContainerMutability.Mutable, SharedReferenceMutability.Immutable>>;
     /**
      * Returns the current metadata information (connected interfaces,
      * sockets) of the endpoint's com hub.
