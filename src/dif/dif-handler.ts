@@ -10,6 +10,7 @@ import {
     DIFCallableKind,
     type DIFCallableTypeDefinition,
     type DIFClassification,
+    type DIFClassifiedValue,
     type DIFCoreValue,
     type DIFCoreValueCallable,
     type DIFCoreValueEntityTypeDefinition,
@@ -54,6 +55,7 @@ import { ibig } from "./helpers/mod.ts";
 import { getCoreLibTypeIdForJSValue } from "./helpers/type-id.ts";
 import {
     classificationHasImpl, createDIFValueWithClassification, createDIFValueWithImplClassification,
+    createDIFValueWithEntityClassification,
     createDIFValueWithTag,
     isSharedValueContainer,
     tryGetClassification,
@@ -667,7 +669,7 @@ export class DIFHandler {
             } else if (classificationHasImpl(classification, JsLibTypeAddress.audio_stream_track)) {
                 return createPCMPlaybackTrack() as T;
             } else if (classification[0]) {
-                return this.instantiateEntityInstance(classification[0], value.v) as T;
+                return this.instantiateEntityInstance(classification[0], (value as DIFClassifiedValue).v) as T;
             } else {
                 unimplemented("Handle this case");
             }
@@ -687,9 +689,13 @@ export class DIFHandler {
     ): T {
         const jsClass = this.resolvePointerAddress(...splitPointerAddressWithOwnership(entityTypeAddress));
         assert(this.isClass(jsClass.value), "Expected a JS class for the entity type definition");
+        const resolvedValue = this.resolveDIFValue(value);
+        if (jsClass.value.prototype instanceof Tagged) {
+            assert(resolvedValue instanceof Tagged, "Expected a tagged value for an enum entity type");
+            return new jsClass.value(resolvedValue.tag, resolvedValue.value) as T;
+        }
         const instance = new jsClass.value() as T;
         // FIXME: improve class member instantiation
-        const resolvedValue = this.resolveDIFValue(value);
         if (typeof resolvedValue === "object" && resolvedValue !== null && !Array.isArray(resolvedValue)) {
             for (const [key, val] of Object.entries(resolvedValue)) {
                 (instance as Record<string, unknown>)[key] = val;
@@ -1612,9 +1618,20 @@ return ${actualName};
         else if (value === undefined) {
             return JS_UNDEFINED;
         } else if (value instanceof Tagged) {
+            // if the value is an instance of an enum entity class, keep the entity type information
+            const entityAddress = difHandlerInstance?.getPointerAddressForValue(
+                value.constructor as unknown as CachedSharedContainer,
+            );
+            const withEntityType = (tagged: DIFTaggedValue): DIFValue =>
+                entityAddress
+                    ? createDIFValueWithEntityClassification(
+                        tagged,
+                        combinePointerAddressWithOwnership(entityAddress, DIFSharedContainerOwnership.ImmutableRef),
+                    )
+                    : tagged;
             // special case: empty tagged value
             if (value.value === EMPTY_TAG) {
-                return createDIFValueWithTag([CoreLibTypeId.Unit, null], value.tag, true);
+                return withEntityType(createDIFValueWithTag([CoreLibTypeId.Unit, null], value.tag, true));
             }
             const inner = this.convertJSValueToDIFValueContainer(value.value, difHandlerInstance, true);
             if (isSharedValueContainer(inner)) {
@@ -1622,7 +1639,7 @@ return ${actualName};
                     "Support nested shared reference value in tagged value",
                 );
             } else if (isDIFCoreValue(inner)) {
-                return createDIFValueWithTag(inner, value.tag);
+                return withEntityType(createDIFValueWithTag(inner, value.tag));
             } else {
                 unreachable("Unsupported inner value type in tagged value");
             }
