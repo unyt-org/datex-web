@@ -29,7 +29,7 @@ use datex_core::{
         type_definition::{
             TypeDefinition,
             callable::CallableTypeDefinition,
-            collection::type_definition::{
+            generic::type_definition::{
                 ListCollectionTypeDefinition,
                 ListSliceCollectionTypeDefinition, MapCollectionTypeDefinition,
                 StreamSinkTypeDefinition, StreamSourceTypeDefinition,

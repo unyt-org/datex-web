@@ -42,7 +42,7 @@ export type DIFCoreValueWithTag =
     | DIFCoreValue
     | DIFInMemoryValue;
 
-export type DIFTaggedValue = { _: "t"; t: DIFValueTag; v: DIFCoreValue };
+export type DIFTaggedValue = { _: "t"; t: DIFValueTag; v: DIFValueContainer };
 
 export type DIFValueTag = [tag: string, is_empty?: true];
 

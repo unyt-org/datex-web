@@ -705,7 +705,7 @@ export class DIFHandler {
         if (is_empty) {
             return new Tagged(tag, EMPTY_TAG);
         } else {
-            const val = this.resolveDIFCoreValue(value.v);
+            const val = this.resolveDIFValueContainer(value.v);
             return new Tagged(tag, val);
         }
     }
