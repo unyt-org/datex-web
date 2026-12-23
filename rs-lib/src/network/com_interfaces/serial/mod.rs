@@ -1,2 +1,2 @@
-#[cfg(feature = "serial-client")]
-pub mod serial_client;
+#[cfg(feature = "serial-host")]
+pub mod serial_host;

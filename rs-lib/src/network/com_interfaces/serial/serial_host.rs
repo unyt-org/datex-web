@@ -16,7 +16,7 @@ use datex_core::{
                     ReconnectionConfig,
                 },
             },
-            default_setup_data::serial::serial_client::SerialClientInterfaceSetupData,
+            default_setup_data::serial::serial_host::SerialHostInterfaceSetupData,
         },
     },
 };
@@ -30,17 +30,17 @@ use web_sys::{
 
 #[derive(Datex, Clone)]
 #[datex(structural)]
-pub struct SerialClientInterfaceSetupDataJS(SerialClientInterfaceSetupData);
+pub struct SerialHostInterfaceSetupDataJS(SerialHostInterfaceSetupData);
 
-impl Deref for SerialClientInterfaceSetupDataJS {
-    type Target = SerialClientInterfaceSetupData;
+impl Deref for SerialHostInterfaceSetupDataJS {
+    type Target = SerialHostInterfaceSetupData;
 
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl SerialClientInterfaceSetupDataJS {
+impl SerialHostInterfaceSetupDataJS {
     async fn create_interface(
         self,
     ) -> Result<ComInterfaceConfiguration, ComInterfaceCreateError> {
@@ -131,16 +131,16 @@ impl SerialClientInterfaceSetupDataJS {
     }
 }
 
-impl ComInterfaceAsyncFactory for SerialClientInterfaceSetupDataJS {
+impl ComInterfaceAsyncFactory for SerialHostInterfaceSetupDataJS {
     fn create_interface(self) -> ComInterfaceAsyncFactoryResult {
         Box::pin(self.create_interface())
     }
 
     fn get_default_properties() -> ComInterfaceProperties {
-        SerialClientInterfaceSetupData::get_default_properties()
+        SerialHostInterfaceSetupData::get_default_properties()
     }
 
     fn get_reconnection_config() -> ReconnectionConfig {
-        SerialClientInterfaceSetupData::get_reconnection_config()
+        SerialHostInterfaceSetupData::get_reconnection_config()
     }
 }

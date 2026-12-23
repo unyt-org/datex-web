@@ -42,7 +42,7 @@ export type DIFCoreValueWithTag =
     | DIFCoreValue
     | DIFInMemoryValue;
 
-export type DIFTaggedValue = { _: "t"; t: DIFValueTag; v: DIFCoreValue };
+export type DIFTaggedValue = { _: "t"; t: DIFValueTag; v: DIFValueContainer };
 
 export type DIFValueTag = [tag: string, is_empty?: true];
 
@@ -73,6 +73,10 @@ export type DIFCoreValueMap = Array<[DIFValueContainer, DIFValueContainer]>;
 
 /**
  * Represents a callable definition with hash and optional name
+ * - hash
+ * - name (optional)
+ * - requires_async (optional)
+ * - docs (optional)
  */
 export type DIFCoreValueCallable = [string, string | null, boolean | null];
 

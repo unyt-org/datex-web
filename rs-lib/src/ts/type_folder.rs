@@ -29,10 +29,10 @@ use datex_core::{
         type_definition::{
             TypeDefinition,
             callable::CallableTypeDefinition,
-            collection::type_definition::{
+            generic::type_definition::{
                 ListCollectionTypeDefinition,
                 ListSliceCollectionTypeDefinition, MapCollectionTypeDefinition,
-                ReceiverTypeDefinition, SenderTypeDefinition,
+                StreamSinkTypeDefinition, StreamSourceTypeDefinition,
             },
             impl_type::ImplMarkers,
             intersection::IntersectionTypeDefinition,
@@ -904,13 +904,13 @@ impl TypeFolder for TsTypeFolder {
                         vec![],
                     )?
                     .into()),
-                CoreLibBaseTypeId::Sender => Ok(self
+                CoreLibBaseTypeId::StreamSink => Ok(self
                     .register_external_type_reference(
                         "WritableStream",
                         vec![ts_unknown()],
                     )?
                     .into()),
-                CoreLibBaseTypeId::Receiver => Ok(self
+                CoreLibBaseTypeId::StreamSource => Ok(self
                     .register_external_type_reference(
                         "ReadableStream",
                         vec![ts_unknown()],
@@ -996,7 +996,7 @@ impl TypeFolder for TsTypeFolder {
 
     fn fold_sender(
         &mut self,
-        source: &SenderTypeDefinition,
+        sink: &StreamSinkTypeDefinition,
         item: Self::Output,
     ) -> Result<Self::Output, Self::Error> {
         Ok(self
@@ -1008,7 +1008,7 @@ impl TypeFolder for TsTypeFolder {
     }
     fn fold_receiver(
         &mut self,
-        source: &ReceiverTypeDefinition,
+        source: &StreamSourceTypeDefinition,
         item: Self::Output,
     ) -> Result<Self::Output, Self::Error> {
         Ok(self

@@ -29,7 +29,6 @@ const defaultConfig: RuntimeConfig = {
         type: "websocket-client",
         config: { url: "wss://example.unyt.land" },
     }],
-    env: null,
     vault_location: "local_storage",
 };
 

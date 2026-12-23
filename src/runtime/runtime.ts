@@ -11,6 +11,7 @@ import { DIFHandler } from "../dif/dif-handler.ts";
 import {
     OwnedSharedContainer,
     type ReferencedSharedContainer,
+    type SharedContainer,
     SharedContainerMutability,
 } from "../shared-container/mod.ts";
 import type { FlatResult, TreeResult } from "./types.ts";
@@ -64,9 +65,12 @@ export class Runtime {
         const { deviceType, versions } = await getDeviceTypeAndVersions();
         versions.datex_web = VERSION;
 
+        // TOOD: pass env
+        const envDIF = DIFHandler.convertJSValueToDIFValueContainer({});
+
         // workaround: temp dif handler without runtime to convert config to DIF
         const configDIF = DIFHandler.convertJSValueToDIFValueContainer(config);
-        const jsRuntime = await create_runtime(configDIF, debugConfig, deviceType, Object.entries(versions));
+        const jsRuntime = await create_runtime(configDIF, envDIF, debugConfig, deviceType, Object.entries(versions));
         return new Runtime(jsRuntime);
     }
 
@@ -294,6 +298,11 @@ export class Runtime {
         return result;
     }
 
+
+    public setEndpointProperty(name: string, value: unknown): void {
+        this.#runtime.set_endpoint_property(name, this.#difHandler.convertJSValueToDIFValueContainer(value));
+    }
+
     /**
      * Creates a new Inspector instance on the specified endpoint.
      * @param endpoint
@@ -389,7 +398,8 @@ export class Runtime {
      * @param value The JS value to store in the pointer.
      * @param allowedType Optional DIF type container to restrict the type of the pointer.
      * @param mutability Optional mutability of the reference (default is Mutable).
-     * @returns A owned shared container wrapper containing the value. Independent of the structure in JS.
+     * @returns An owned shared container wrapper containing the value. If the value is already shared,
+     * the existing container is returned as is.
      */
     public createSharedValueFromJSValue<
         V,
@@ -398,7 +408,7 @@ export class Runtime {
         value: V,
         allowedType: DIFTypeDefinition | null = null,
         mutability: M = SharedContainerMutability.Mutable as M,
-    ): OwnedSharedContainer<V, M> {
+    ): SharedContainer<V, M> {
         return this.#difHandler.createSharedValueFromJSValue(
             value,
             allowedType,
@@ -482,6 +492,6 @@ export class Runtime {
             value,
             undefined,
             SharedContainerMutability.Mutable,
-        ) as OwnedSharedContainer<T>; // FIXME make sure this is an OwnedSharedContainer
+        ) as unknown as OwnedSharedContainer<T>; // FIXME make sure this is an OwnedSharedContainer
     }
 }

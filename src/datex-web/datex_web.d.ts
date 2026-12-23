@@ -4,6 +4,44 @@
 
 /* tslint:disable */
 /* eslint-disable */
+/**
+ * The `ReadableStreamType` enum.
+ *
+ * *This API requires the following crate features to be activated: `ReadableStreamType`*
+ */
+
+export type ReadableStreamType = "bytes";
+
+declare class IntoUnderlyingByteSource {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    cancel(): void;
+    pull(controller: ReadableByteStreamController): Promise<any>;
+    start(controller: ReadableByteStreamController): void;
+    readonly autoAllocateChunkSize: number;
+    readonly type: ReadableStreamType;
+}
+export type { IntoUnderlyingByteSource };
+
+declare class IntoUnderlyingSink {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    abort(reason: any): Promise<any>;
+    close(): Promise<any>;
+    write(chunk: any): Promise<any>;
+}
+export type { IntoUnderlyingSink };
+
+declare class IntoUnderlyingSource {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    cancel(): void;
+    pull(controller: ReadableStreamDefaultController): Promise<any>;
+}
+export type { IntoUnderlyingSource };
 
 export class JSComHub {
     private constructor();
@@ -35,6 +73,7 @@ export class JSDIFInterface {
     has_address_with_ownership(address: string, ownership?: number | null): boolean;
     observe_pointer(address: string, observe_options: any, callback: Function): number;
     register_callable(callable: Function, name: string | null | undefined, signature: any, is_method: boolean): string;
+    register_stream_source(stream: ReadableStream, impls: string[]): string;
     remove_stored_vec(address: number): void;
     /**
      * Resolve a pointer address synchronously if it's in memory, otherwise return an error
@@ -77,6 +116,10 @@ export class JSRuntime {
      */
     execute_with_string_result(script: string, inserted_values: any[] | null | undefined, decompile_options: any, mark_as_debug: boolean): Promise<string>;
     /**
+     * Sets a property on the runtime's endpoint.
+     */
+    set_endpoint_property(name: string, value: any): void;
+    /**
      * Start the LSP server, returning a JS function to send messages to Rust
      */
     start_lsp(send_to_js: Function): Function;
@@ -93,7 +136,7 @@ export class Repl {
     constructor(runtime: JSRuntime, endpoint: string | null | undefined, verbose: boolean);
 }
 
-export function create_runtime(config: any, debug_config: any, device_type: string, datex_web_version: any): Promise<JSRuntime>;
+export function create_runtime(config: any, env: any, debug_config: any, device_type: string, datex_web_version: any): Promise<JSRuntime>;
 
 export function decompile_dxb_body(dxb: Uint8Array): string;
 

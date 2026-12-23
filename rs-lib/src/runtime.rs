@@ -63,6 +63,7 @@ impl JSRuntime {
 
     pub(crate) async fn run(
         config: JsValue,
+        env: JsValue,
         device_type: String,
         versions: IndexMap<String, String>,
     ) -> JSRuntime {
@@ -72,6 +73,13 @@ impl JSRuntime {
             &RefCell::new(SharedReferencesCache::default()),
         )
         .unwrap();
+
+        let env: IndexMap<String, String> = from_js_dif_value_container(
+            env,
+            &RefCell::new(SharedValuesCache::default()),
+            &RefCell::new(SharedReferencesCache::default()),
+        ).unwrap();
+
         info!(
             "Initializing runtime with config: {}",
             value_to_source_code(&config, DecompileOptions::colorized_pretty(),),
@@ -81,6 +89,7 @@ impl JSRuntime {
             datex_core::runtime::CustomRuntimeInfo {
                 device_type: Some(device_type),
                 other_versions: versions,
+                env,
             },
         )
         .await;
@@ -207,6 +216,7 @@ impl JSRuntime {
                 RemoteExecutionOptions {
                     mark_as_debug,
                     is_end_of_context: true,
+                    expects_response: true,
                 },
             )
             .await
@@ -284,6 +294,13 @@ impl JSRuntime {
         Ok(value_to_source_code(&value_container, decompile_options))
     }
 
+    /// Sets a property on the runtime's endpoint.
+    pub fn set_endpoint_property(&self, name: String, value: JsValue) -> Result<(), JsError> {
+        let value_container = self.js_value_to_value_container(value)?;
+        self.runtime.set_endpoint_property(&name, value_container);
+        Ok(())
+    }
+
     /// Converts a list of [JsValue]s to a list of [ValueContainer], using the DIF cache for resolving shared containers if necessary
     fn js_values_to_value_containers(
         &self,
@@ -340,7 +357,7 @@ impl JSRuntime {
                 .map(Some)
                 .collect::<Vec<_>>(),
             CompileOptions::default(),
-            self.runtime.clone(),
+            &self.runtime,
         )
         .map_err(js_error)?;
 

@@ -1,12 +1,32 @@
-import type { DIFHandler } from "../../dif/dif-handler.ts";
-import type { DIFCoreValueEntityTypeDefinition } from "../../dif/types/mod.ts";
+import { type DIFHandler, DATEX_CALLABLE_HASH, DATEX_DOCS } from "../../dif/dif-handler.ts";
+import type { DIFCoreValueCallable, DIFCoreValueEntityTypeDefinition, DIFTypeDefinition } from "../../dif/types/mod.ts";
+import { Tagged } from "../special-core-types/tagged.ts";
 import { unreachable } from "../../utils/exceptions.ts";
 
+/**
+ * Returns true if the type definition is a union that only consists of tagged types,
+ * e.g entity (#A | #B(integer/u8) | ...)
+ */
+export function isTaggedUnionTypeDefinition(definition: DIFTypeDefinition): boolean {
+    if (typeof definition !== "object" || definition === null || !("union" in definition)) {
+        return false;
+    }
+    return definition.union.length > 0 && definition.union.every((type: unknown) => {
+        if (Array.isArray(type) && typeof type[0] === "number") type = type[1];
+        const variant = Array.isArray(type) ? type[1] : null;
+        return typeof variant === "object" && variant !== null && "tagged_type" in variant;
+    });
+}
+
+/**
+ * Creates a JS class for an entity type definition.
+ * Classes for tagged type unions extend the {@link Tagged} class.
+ */
 export function createClassForEntityType(
     entityDef: DIFCoreValueEntityTypeDefinition,
     dif: DIFHandler,
 ) {
-    const [className, _tyDefinition, impls] = entityDef;
+    const [className, tyDefinition, impls] = entityDef;
     const methods: string[] = [];
     const seen = new Set<string>();
 
@@ -66,13 +86,58 @@ export function createClassForEntityType(
 
     const classBuilder = new Function(
         "dif",
+        "__DatexTagged",
         `
-        class ${className} {
+        class ${className} ${isTaggedUnionTypeDefinition(tyDefinition) ? "extends __DatexTagged " : ""}{
             ${methods.join("\n")}
         }
 
         return ${className};
         `,
-    ) as (dif: DIFHandler) => new (...args: unknown[]) => unknown;
-    return classBuilder(dif);
+    ) as (dif: DIFHandler, tagged: typeof Tagged) => new (...args: unknown[]) => unknown;
+    const classDefinition = classBuilder(dif, Tagged);
+
+    // set correct DATEX_CALLABLE_HASH and DATEX_DOCS on all methods
+    for (const impl of impls) {
+        const [instanceMethods, staticMethods] = impl;
+        // instance methods
+        for (const [_, method] of instanceMethods) {
+            setMethodMetadata(method, index, classDefinition, false);
+        }
+        // static methods
+        for (const [_, method] of staticMethods) {
+            setMethodMetadata(method, index, classDefinition, true);
+        }
+    }
+
+    return classDefinition;
+}
+
+/**
+ * Sets the DATEX_CALLABLE_HASH and DATEX_DOCS metadata on a method of a class definition.
+ * @param callableDefinition
+ * @param index
+ * @param classDefinition
+ * @param isStatic
+ */
+function setMethodMetadata(
+    callableDefinition: DIFCoreValueCallable,
+    index: number,
+    classDefinition: new( ...args: unknown[]) => unknown,
+    isStatic: boolean,
+) {
+    const [hash, name, _requiresAsync, docs] = callableDefinition;
+    const methodName = name ?? `__method_${index}`;
+    const methodRef = isStatic ? classDefinition[methodName] : classDefinition.prototype[methodName];
+
+    if (methodRef) {
+        Object.defineProperty(methodRef, DATEX_CALLABLE_HASH, {
+            value: hash,
+            writable: false,
+        });
+        Object.defineProperty(methodRef, DATEX_DOCS, {
+            value: docs,
+            writable: false,
+        });
+    }
 }

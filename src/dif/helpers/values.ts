@@ -1,5 +1,13 @@
 import { unreachable } from "../../utils/exceptions.ts";
-import type { DIFClassification, DIFCoreValue, DIFSharedValue, DIFValue, DIFValueContainer } from "../types/value.ts";
+import type {
+    DIFClassification,
+    DIFCoreValue,
+    DIFCoreValueWithTag,
+    DIFSharedValue,
+    DIFTaggedValue,
+    DIFValue,
+    DIFValueContainer,
+} from "../types/value.ts";
 import type { PointerAddress } from "../../shared-container/mod.ts";
 import type { PointerAddressWithOwnership } from "../../shared-container/mod.ts";
 export function tryGetClassification(value: DIFValue): DIFClassification | null {
@@ -25,7 +33,10 @@ export function classificationHasImpl(classification: DIFClassification, implTyp
     return implTypes?.includes(implTypeAddress) ?? false;
 }
 
-export function createDIFValueWithClassification(value: DIFCoreValue, classification: DIFClassification): DIFValue {
+export function createDIFValueWithClassification(
+    value: DIFCoreValueWithTag,
+    classification: DIFClassification,
+): DIFValue {
     return {
         _: "c",
         c: classification,
@@ -41,13 +52,13 @@ export function createDIFValueWithImplClassification(
 }
 
 export function createDIFValueWithEntityClassification(
-    value: DIFCoreValue,
+    value: DIFCoreValueWithTag,
     entityTypeAddress: PointerAddressWithOwnership,
 ): DIFValue {
     return createDIFValueWithClassification(value, [entityTypeAddress, []]);
 }
 
-export function createDIFValueWithTag(value: DIFCoreValue, tag: string, is_empty: true | null = null): DIFValue {
+export function createDIFValueWithTag(value: DIFCoreValue, tag: string, is_empty: true | null = null): DIFTaggedValue {
     return {
         _: "t",
         t: is_empty ? [tag, is_empty] : [tag],

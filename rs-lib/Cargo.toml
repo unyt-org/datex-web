@@ -21,7 +21,7 @@ panic = "abort"
 
 [dependencies]
 log = { version = "0.4", features = ["std", "serde"] }
-datex-core = { version = "0.0.15", default-features = false, features = [
+datex-core = { version = "0.0.16", default-features = false, features = [
     "target_wasm",
     "compiler",
     "decompiler",
@@ -65,6 +65,8 @@ swc_ecma_codegen = "28"
 num-bigint = { version = "0.4", default-features = false }
 dedent = "0.1.1"
 indexmap = "2.14.2"
+futures-util = "0.3.34"
+wasm-streams = "0.7.1"
 
 # webrtc
 # tokio = { version = "1.43.0", default-features = false, features = [] }
@@ -110,6 +112,13 @@ features = [
     "RtcIceServer",
     "MediaStream",
     "RtcDataChannelInit",
+    "AbortController",
+    "AbortSignal",
+    "Headers",
+    "Request",
+    "RequestCache",
+    "RequestInit",
+    "Response",
 ]
 
 [dev-dependencies]
@@ -118,8 +127,9 @@ wasm-bindgen-test = "0.3.50"
 [features]
 default = [
     "websocket-client",
-    "serial-client",
+    "serial-host",
     "webrtc",
+    "http-client",
     "repl",
     "lsp",              # Make optional
 ]
@@ -129,5 +139,6 @@ repl = []
 allow_unsigned_blocks = ["datex-core/allow_unsigned_blocks"]
 
 websocket-client = [] # full support
-serial-client = []    # only required for frontend js runtime
+serial-host = []    # only required for frontend js runtime
 webrtc = ["uuid"]     # only required for frontend js runtime
+http-client = []
