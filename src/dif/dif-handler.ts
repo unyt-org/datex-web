@@ -394,12 +394,6 @@ export class DIFHandler {
      * @param update_data - The DIFUpdate object containing the update information.
      */
     public updateSharedValue(address: PointerAddress, update_data: DIFUpdateData): DIFUpdateReturn {
-        // trigger external observers for the update
-        const value = this.#cache.get(address)?.value.deref();
-        if (value) {
-            this.triggerExternalObserversForSharedValue(value, update_data);
-        }
-
         // trigger update in datex core
         return this.#handle.update(address, [this.#transceiver_id, ...update_data]);
     }
@@ -422,8 +416,8 @@ export class DIFHandler {
         }
         return observers;
     }
-    private triggerExternalObserversForSharedValue(sharedValue: BaseSharedContainer<unknown>, updateData: DIFUpdateData) {
-        const metadata = this.#baseSharedContainerMetadata.get(sharedValue);
+    private triggerExternalObserversForSharedValue(sharedValue: CachedSharedContainer) {
+        const metadata = this.tryGetReferenceMetadata(sharedValue)
         if (!metadata) {
             throw new Error("Shared value metadata not found");
         }
@@ -1199,7 +1193,7 @@ return ${actualName};
                         }
                     }
                     // call external observers
-                    this.triggerExternalObserversForSharedValue(wrappedValue, data);
+                    this.triggerExternalObserversForSharedValue(wrappedValue);
                 },
             );
         }

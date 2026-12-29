@@ -108,6 +108,7 @@ export function createClassForEntityType(
                     dif.triggerSet(pointerAddress, key, value);
                 }
                 this[DATEX_PROPERTIES].set(key, value);
+                dif.triggerExternalObserversForSharedValue(this); // TODO: include in triggerSet lifecycle, but must be called after actual value is set
             }
         `;
     });
