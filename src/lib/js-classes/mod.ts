@@ -1,4 +1,5 @@
-import { type DIFHandler, DATEX_CALLABLE_HASH, DATEX_PROPERTIES, DATEX_DOCS } from "../../dif/dif-handler.ts";
+import { type DIFHandler } from "../../dif/dif-handler.ts";
+import { DATEX_CALLABLE_HASH, DATEX_PROPERTIES, DATEX_DOCS } from "../../dif/symbols.ts"
 import type { DIFCoreValueCallable, DIFCoreValueEntityTypeDefinition, DIFTypeDefinition } from "../../dif/types/mod.ts";
 import { Tagged } from "../special-core-types/tagged.ts";
 import { unreachable } from "../../utils/exceptions.ts";
@@ -97,6 +98,7 @@ export function createClassForEntityType(
     const propertyAccessors = properties.map((prop) => {
         return `
             get ${prop}() {
+                dif.markAccessForSharedValue(dif.getPointerAddressForValue(this), ${JSON.stringify(prop)});
                 return this[DATEX_PROPERTIES].get(${JSON.stringify(prop)});
             }
             set ${prop}(value) {

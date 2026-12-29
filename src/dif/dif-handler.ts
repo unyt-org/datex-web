@@ -65,6 +65,8 @@ import { createClassForEntityType } from "../lib/js-classes/mod.ts";
 import { memory } from "../datex.ts";
 import { isDIFCoreValue } from "./helpers/values.ts";
 import type { PointerAddressWithOwnership } from "../shared-container/mod.ts";
+import {ExternalObserver} from "./external-observers.ts";
+import {DATEX_CALLABLE, DATEX_CALLABLE_HASH, DATEX_DOCS, DATEX_PROPERTIES, DATEX_VALUE} from "./symbols.ts";
 /**
  * Some DIF methods may return an optional ValueContainer, so does the execute_sync, when no result is returned.
  * DIF must differentiate between null and no result, so we wrap DIFOptionalValueContainer.
@@ -114,6 +116,7 @@ export type CustomReferenceMetadata = Record<string | symbol, unknown> & {
 
 export type ReferenceMetadata<M extends CustomReferenceMetadata> = {
     address: PointerAddress;
+    externalObservers: Set<ExternalObserver>;
     customMetadata: M;
 };
 
@@ -137,13 +140,6 @@ export type CacheData = {
     observerId: number | null;
 };
 
-export const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
-const DATEX_CALLABLE: unique symbol = Symbol("DATEX_CALLABLE");
-export const DATEX_DOCS: unique symbol = Symbol("DATEX_DOCS");
-export const DATEX_PROPERTIES: unique symbol = Symbol("DATEX_PROPERTIES");
-// @ts-ignore only temporary
-globalThis.DATEX_DOCS = DATEX_DOCS;
-
 export type Callable =
     & ((
         ...args: unknown[]
@@ -165,6 +161,8 @@ export class DIFHandler {
 
     // The set of observers that are currently registered for cache updates.
     readonly #cacheObservers = new Set<() => void>();
+
+    readonly #externalObservers = new Set<typeof ExternalObserver>();
 
     /**
      * The reference cache for storing and reusing object instances on the JS side
@@ -330,7 +328,7 @@ export class DIFHandler {
      * @throws If an error occurs during execution.
      */
     public async executeDIFRemote(
-        target: Endpoint,
+        target: Endpoint|string,
         datexScript: string,
         values: unknown[] | null = [],
         markAsDebug: boolean = false,
@@ -396,7 +394,67 @@ export class DIFHandler {
      * @param update_data - The DIFUpdate object containing the update information.
      */
     public updateSharedValue(address: PointerAddress, update_data: DIFUpdateData): DIFUpdateReturn {
+        // trigger external observers for the update
+        const value = this.#cache.get(address)?.value.deref();
+        if (value) {
+            this.triggerExternalObserversForSharedValue(value, update_data);
+        }
+
+        // trigger update in datex core
         return this.#handle.update(address, [this.#transceiver_id, ...update_data]);
+    }
+
+    /**
+     * Registers an external observer class that will be notified of changes to shared values.
+     * @param observerClass
+     */
+    public registerExternalObserver(observerClass: typeof ExternalObserver) {
+        this.#externalObservers.add(observerClass);
+    }
+
+    /**
+     * Binds all registered external observers to a shared value.
+     */
+    private bindExternalObserversToSharedValue(sharedValue: BaseSharedContainer<unknown>): Set<ExternalObserver> {
+        const observers = new Set<ExternalObserver>();
+        for (const observerClass of this.#externalObservers) {
+            observers.add(new observerClass(sharedValue));
+        }
+        return observers;
+    }
+    private triggerExternalObserversForSharedValue(sharedValue: BaseSharedContainer<unknown>, updateData: DIFUpdateData) {
+        const metadata = this.#baseSharedContainerMetadata.get(sharedValue);
+        if (!metadata) {
+            throw new Error("Shared value metadata not found");
+        }
+        for (const observer of metadata.externalObservers) {
+            observer.onValueUpdate(); // TODO: property
+        }
+    }
+
+    /**
+     * Marks access for a shared value, notifying all external observers that the value has been accessed.
+     * @param sharedValueOrAddress
+     * @param property
+     * @private
+     */
+    public markAccessForSharedValue(sharedValueOrAddress: BaseSharedContainer<unknown>|PointerAddress, property?: string) {
+        let sharedValue: BaseSharedContainer<unknown>;
+        if (typeof sharedValueOrAddress === "string") {
+            const cached = this.#cache.get(sharedValueOrAddress)?.value.deref();
+            assert(!!cached, `Shared value at address ${sharedValueOrAddress} not found in cache`);
+            sharedValue = cached;
+        } else {
+            sharedValue = sharedValueOrAddress;
+        }
+
+        const metadata = this.#baseSharedContainerMetadata.get(sharedValue);
+        if (!metadata) {
+            throw new Error("Shared value metadata not found");
+        }
+        for (const observer of metadata.externalObservers) {
+            observer.onValueAccess(property);
+        }
     }
 
     /**
@@ -1140,6 +1198,8 @@ return ${actualName};
                             }
                         }
                     }
+                    // call external observers
+                    this.triggerExternalObserversForSharedValue(wrappedValue, data);
                 },
             );
         }
@@ -1264,10 +1324,12 @@ return ${actualName};
         observerId: number | null,
         customMetadata: CustomReferenceMetadata = {},
     ): void {
+        const value = baseSharedContainer[DATEX_VALUE];
+
         // check if the value in the base shared container was proxified, or is still the original JS value (for primitive types)
         const isProxifiedValue = this.isWeakKey(originalValue) &&
-            this.isWeakKey(baseSharedContainer.value) &&
-            originalValue !== baseSharedContainer.value;
+            this.isWeakKey(value) &&
+            originalValue !== value;
 
         const ref = new WeakRef(baseSharedContainer);
 
@@ -1283,6 +1345,7 @@ return ${actualName};
         this.#baseSharedContainerMetadata.set(baseSharedContainer, {
             address,
             customMetadata,
+            externalObservers: this.bindExternalObserversToSharedValue(baseSharedContainer),
         });
         // update the cache for the original value if it is a weak key
         this.updateBaseSharedContainerValueCache(baseSharedContainer);

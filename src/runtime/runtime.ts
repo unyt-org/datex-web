@@ -224,7 +224,7 @@ export class Runtime {
      * @returns A Promise that resolves to the result of the script execution, converted to type T.
      */
     async executeRemote<T = unknown>(
-        target: Endpoint,
+        target: Endpoint|string,
         datexScript: string,
         values: unknown[] | null = [],
         markAsDebug: boolean = false,

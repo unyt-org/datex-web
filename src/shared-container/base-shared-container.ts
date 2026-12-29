@@ -1,4 +1,4 @@
-import type { DIFHandler } from "../dif/dif-handler.ts";
+import {DATEX_VALUE, DIFHandler} from "../dif/symbols.ts";
 import { DIFSharedContainerOwnership, type DIFUpdateData } from "../dif/types/mod.ts";
 import { type MaybeSharedRef, OwnedSharedContainer, type PointerAddress, type SharedContainer } from "./mod.ts";
 import { ReferencedSharedContainer } from "./reference.ts";
@@ -13,7 +13,7 @@ export enum SharedContainerMutability {
  * Primitive values (string, number, boolean, null) are always wrapped in a Ref when stored in a pointer.
  */
 export class BaseSharedContainer<T, Mutability extends SharedContainerMutability = SharedContainerMutability> {
-    #value: MaybeSharedRef<T, Mutability>;
+    [DATEX_VALUE]: MaybeSharedRef<T, Mutability>;
     #pointerAddress: PointerAddress;
     #difHandler: DIFHandler;
     #containerMutability: Mutability;
@@ -24,7 +24,7 @@ export class BaseSharedContainer<T, Mutability extends SharedContainerMutability
         mutability: Mutability,
         difHandler: DIFHandler,
     ) {
-        this.#value = value;
+        this[DATEX_VALUE] = value;
         this.#pointerAddress = pointerAddress;
         this.#containerMutability = mutability;
         this.#difHandler = difHandler;
@@ -43,14 +43,15 @@ export class BaseSharedContainer<T, Mutability extends SharedContainerMutability
      * @param newValue - The new value to set.
      */
     updateValueSilently(newValue: MaybeSharedRef<T, Mutability>) {
-        this.#value = newValue;
+        this[DATEX_VALUE] = newValue;
     }
 
     /**
      * Gets the current value of the reference.
      */
     public get value(): MaybeSharedRef<T, Mutability> {
-        return this.#value;
+        this.#difHandler.markAccessForSharedValue(this.#pointerAddress);
+        return this[DATEX_VALUE];
     }
 
     /**
@@ -63,12 +64,12 @@ export class BaseSharedContainer<T, Mutability extends SharedContainerMutability
             throw new Error("Cannot set value of an immutable reference.");
         }
 
-        const oldValue = this.#value;
+        const oldValue = this[DATEX_VALUE];
         if (oldValue === newValue) return;
 
         // Try to update the pointer
         this.#difHandler.triggerReplace(this.#pointerAddress, newValue);
-        this.#value = newValue;
+        this[DATEX_VALUE] = newValue;
     }
 
     public isContainerMutable(): this is BaseSharedContainer<T, typeof SharedContainerMutability.Mutable> {
