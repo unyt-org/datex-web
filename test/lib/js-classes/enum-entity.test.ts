@@ -19,7 +19,9 @@ const ENTITY_TYPES: Record<string, unknown> = {
             type({ tagged_type: ["Variant3", type(CoreLibTypeId.integer_u8)] }),
         ],
     }, []],
-    [STRUCT_ADDRESS]: ["TestStruct", { map: [] }, []],
+    [STRUCT_ADDRESS]: ["TestStruct", { map: [
+        [type({literal: "a"}), type(CoreLibTypeId.integer_u8)],
+    ] }, []],
 };
 
 function createHandler() {

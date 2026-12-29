@@ -98,7 +98,10 @@ export function createClassForEntityType(
     const propertyAccessors = properties.map((prop) => {
         return `
             get ${prop}() {
-                dif.markAccessForSharedValue(dif.getPointerAddressForValue(this), ${JSON.stringify(prop)});
+                const pointerAddress = dif.getPointerAddressForValue(this);
+                if (pointerAddress) {
+                   dif.markAccessForSharedValue(pointerAddress, ${JSON.stringify(prop)});
+                }
                 return this[DATEX_PROPERTIES].get(${JSON.stringify(prop)});
             }
             set ${prop}(value) {
@@ -108,7 +111,10 @@ export function createClassForEntityType(
                     dif.triggerSet(pointerAddress, key, value);
                 }
                 this[DATEX_PROPERTIES].set(key, value);
-                dif.triggerExternalObserversForSharedValue(this); // TODO: include in triggerSet lifecycle, but must be called after actual value is set
+                if (pointerAddress) {
+                     // TODO: include in triggerSet lifecycle, but must be called after actual value is set
+                    dif.triggerExternalObserversForSharedValue(this);
+                }
             }
         `;
     });
