@@ -36,7 +36,7 @@ export function audioStreamTrackToPCMStream(track: AudioStreamTrack): ReadableSt
     let stop: (() => void) | undefined;
     return new ReadableStream<Int16Array>({
         async start(controller) {
-            stop = await capturePCM(track, (pcm) => controller.enqueue(pcm));
+            stop = await capturePCM(track, (pcm) => controller.enqueue(pcm), () => controller.close());
         },
         cancel() {
             stop?.();
@@ -74,7 +74,7 @@ export function createPCMPlaybackTrack(): AudioStreamTrack {
     return track;
 }
 
-async function capturePCM(track: AudioStreamTrack, onPCM: (pcm: Int16Array) => void) {
+async function capturePCM(track: AudioStreamTrack, onPCM: (pcm: Int16Array) => void, onEnd: () => void) {
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
     await ctx.audioWorklet.addModule(workletUrl());
 
@@ -93,7 +93,18 @@ async function capturePCM(track: AudioStreamTrack, onPCM: (pcm: Int16Array) => v
     };
 
     source.connect(node);
-    return () => ctx.close();
+
+    const stop = () => {
+        clearInterval(endCheck);
+        node.port.onmessage = null;
+        ctx.close();
+    };
+    const endCheck = setInterval(() => {
+        if (track.readyState !== "ended") return;
+        stop();
+        onEnd();
+    }, 100);
+    return stop;
 }
 
 const workletCode = `
