@@ -751,7 +751,12 @@ export class DIFHandler {
         // FIXME: improve class member instantiation
         if (typeof resolvedValue === "object" && resolvedValue !== null && !Array.isArray(resolvedValue)) {
             for (const [key, val] of Object.entries(resolvedValue)) {
-                (instance as Record<string, unknown>)[key] = val;
+                if (DATEX_PROPERTIES in instance) {
+                    (instance[DATEX_PROPERTIES] as Map<string, unknown>).set(key, val);
+                }
+                else {
+                    (instance as Record<string, unknown>)[key] = val;
+                }
             }
         }
         return instance;
