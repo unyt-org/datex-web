@@ -140,6 +140,7 @@ export type CacheData = {
 export const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
 const DATEX_CALLABLE: unique symbol = Symbol("DATEX_CALLABLE");
 export const DATEX_DOCS: unique symbol = Symbol("DATEX_DOCS");
+export const DATEX_PROPERTIES: unique symbol = Symbol("DATEX_PROPERTIES");
 // @ts-ignore only temporary
 globalThis.DATEX_DOCS = DATEX_DOCS;
 
@@ -1221,6 +1222,12 @@ return ${actualName};
                 pointerAddress,
                 update,
             );
+        }
+        else if (update[1] === DIFUpdateKind.SetEntry && update[0].length === 0 && value.value[DATEX_PROPERTIES]) {
+            (value.value[DATEX_PROPERTIES] as Map<string, unknown>).set(this.resolveDIFValueContainer(update[2]), this.resolveDIFValueContainer(update[3]));
+        }
+        else {
+            console.warn("TODO: handle generic updates for value without type binding:", pointerAddress, update);
         }
 
         return true;

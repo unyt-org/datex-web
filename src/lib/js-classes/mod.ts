@@ -1,4 +1,4 @@
-import { type DIFHandler, DATEX_CALLABLE_HASH, DATEX_DOCS } from "../../dif/dif-handler.ts";
+import { type DIFHandler, DATEX_CALLABLE_HASH, DATEX_PROPERTIES, DATEX_DOCS } from "../../dif/dif-handler.ts";
 import type { DIFCoreValueCallable, DIFCoreValueEntityTypeDefinition, DIFTypeDefinition } from "../../dif/types/mod.ts";
 import { Tagged } from "../special-core-types/tagged.ts";
 import { unreachable } from "../../utils/exceptions.ts";
@@ -27,7 +27,7 @@ export function createClassForEntityType(
     dif: DIFHandler,
 ) {
     const [className, tyDefinition, impls] = entityDef;
-    const methods: string[] = [];
+    const items: string[] = [];
     const seen = new Set<string>();
 
     let index = 0;
@@ -70,7 +70,7 @@ export function createClassForEntityType(
         for (const method of instanceMethods) {
             const [, definition] = method;
             const [, name, requiresAsync] = definition;
-            methods.push(
+            items.push(
                 generateMethod(name, false, requiresAsync ?? false),
             );
         }
@@ -78,24 +78,55 @@ export function createClassForEntityType(
         for (const method of staticMethods) {
             const [, definition] = method;
             const [, name, requiresAsync] = definition;
-            methods.push(
+            items.push(
                 generateMethod(name, true, requiresAsync ?? false),
             );
         }
     }
 
+    const properties = [];
+    if ('map' in tyDefinition) {
+        for (let [keyDef, _] of tyDefinition.map) {
+            // FIXME: this is only a temporary shortcut solution
+            if (keyDef[1]?.[1]?.literal) {
+                properties.push(keyDef[1]?.[1]?.literal);
+            }
+        }
+    }
+
+    const propertyAccessors = properties.map((prop) => {
+        return `
+            get ${prop}() {
+                return this[DATEX_PROPERTIES].get(${JSON.stringify(prop)});
+            }
+            set ${prop}(value) {
+                const key = ${JSON.stringify(prop)};
+                const pointerAddress = dif.getPointerAddressForValue(this); // TODO: optimize pointer address retrieval
+                if (pointerAddress) {
+                    dif.triggerSet(pointerAddress, key, value);
+                }
+                this[DATEX_PROPERTIES].set(key, value);
+            }
+        `;
+    });
+    items.push(...propertyAccessors);
+
     const classBuilder = new Function(
         "dif",
         "__DatexTagged",
+        "DATEX_PROPERTIES",
         `
+   
         class ${className} ${isTaggedUnionTypeDefinition(tyDefinition) ? "extends __DatexTagged " : ""}{
-            ${methods.join("\n")}
+            [DATEX_PROPERTIES] = new Map();
+        
+            ${items.join("\n")}
         }
 
         return ${className};
         `,
-    ) as (dif: DIFHandler, tagged: typeof Tagged) => new (...args: unknown[]) => unknown;
-    const classDefinition = classBuilder(dif, Tagged);
+    ) as (dif: DIFHandler, tagged: typeof Tagged, DATEX_PROPERTIES: typeof DATEX_PROPERTIES) => new (...args: unknown[]) => unknown;
+    const classDefinition = classBuilder(dif, Tagged, DATEX_PROPERTIES);
 
     // set correct DATEX_CALLABLE_HASH and DATEX_DOCS on all methods
     for (const impl of impls) {
