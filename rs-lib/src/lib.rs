@@ -1,6 +1,8 @@
 #![feature(gen_blocks)]
 #![feature(async_iterator)]
 #![feature(decl_macro)]
+#![feature(arbitrary_self_types)]
+
 extern crate core;
 
 use std::{collections::HashMap, sync::Once};
