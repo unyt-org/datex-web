@@ -1,4 +1,5 @@
-import {DATEX_VALUE, DIFHandler} from "../dif/symbols.ts";
+import {DATEX_VALUE} from "../dif/symbols.ts";
+import {DIFHandler} from "../dif/dif-handler.ts";
 import { DIFSharedContainerOwnership, type DIFUpdateData } from "../dif/types/mod.ts";
 import { type MaybeSharedRef, OwnedSharedContainer, type PointerAddress, type SharedContainer } from "./mod.ts";
 import { ReferencedSharedContainer } from "./reference.ts";
@@ -100,5 +101,14 @@ export class BaseSharedContainer<T, Mutability extends SharedContainerMutability
      */
     public observe(callback: (value: DIFUpdateData) => void) {
         this.#difHandler.observePointer(this.#pointerAddress, callback);
+    }
+
+    /**
+     * Observes changes to a specific property of the shared container and invokes the provided callback when an update occurs.
+     * @param property
+     * @param callback
+     */
+    public observeProperty<K extends keyof T>(property: K, callback: (value: T[K]) => void) {
+        this.#difHandler.observePointerProperty(this.#pointerAddress, property as string, callback);
     }
 }

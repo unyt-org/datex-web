@@ -596,6 +596,27 @@ export class DIFHandler {
     }
 
     /**
+     * Registers an observer callback for changes to a specific property of a shared value
+     */
+    public observePointerProperty<T>(
+        address: PointerAddress,
+        property: unknown,
+        callback: (new_value: T) => void,
+        options: ObserveOptions = { relay_own_updates: true },
+    ): number {
+        return this.#runtime.dif_interface().observe_pointer_property(
+            address,
+            this.convertJSValueToDIFValueContainer(property),
+            options,
+            (new_value: DIFValueContainer) => {
+                const resolvedValue = this.resolveDIFValue<T>(new_value);
+                callback(resolvedValue);
+            }
+        );
+    }
+
+
+    /**
      * Unregisters an observer that was registered with the observePointer method.
      * @param address - The address of the DIF value being observed.
      * @param observerId - The observer ID returned by the observePointer method.

@@ -44,6 +44,7 @@ use datex_core::values::core_values::stream_source::StreamSource;
 use datex_core::values::core_values::stream_sink::StreamSink;
 use futures_util::StreamExt;
 use js_sys::futures::spawn_local;
+use log::info;
 use wasm_bindgen::{JsError, JsValue, prelude::*};
 use web_sys::ReadableStream;
 use wasm_bindgen::prelude::*;
@@ -99,6 +100,40 @@ impl JSDIFInterface {
         };
         self.dif_interface
             .observe_pointer(address, observe_options, observer)
+            .map_err(js_error)
+            .map(|id| id.0)
+    }
+
+    pub fn observe_pointer_property(
+        &self,
+        address: &str,
+        property: &JsValue,
+        observe_options: JsValue,
+        callback: &Function,
+    ) -> Result<u32, JsError> {
+        let address = PointerAddress::try_from(address).map_err(js_error)?;
+        let cb = callback.clone();
+        let observe_options: ObserveOptions =
+            deserializable_from_js_value(observe_options)?;
+        let self_clone = self.clone();
+        let property: ValueContainer = from_js_dif(
+            property,
+            self.shared_values_cache(),
+            self.runtime.shared_references_cache_refcell(),
+        )?;
+
+        let observer = move |new_property: &ValueContainer| {
+            let value = to_js_dif(
+                new_property,
+                &self_clone.dif_interface.cache,
+                self_clone.runtime.shared_references_cache_refcell(),
+            );
+            let _ = unwrap_or_report_js_error_debug(
+                cb.call1(&JsValue::NULL, &value),
+            );
+        };
+        self.dif_interface
+            .observe_pointer_property(address, property, observe_options, observer)
             .map_err(js_error)
             .map(|id| id.0)
     }
