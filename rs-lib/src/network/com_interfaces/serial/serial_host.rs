@@ -23,10 +23,7 @@ use datex_core::{
 use log::{debug, error};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{
-    ReadableStreamDefaultReader, SerialOptions, SerialPort, js_sys,
-    js_sys::Uint8Array,
-};
+use web_sys::{js_sys, js_sys::Uint8Array, ReadableStreamDefaultReader, SerialOptions, SerialPort, SerialPortRequestOptions, SerialPortFilter};
 
 #[derive(Datex, Clone)]
 #[datex(structural)]
@@ -40,6 +37,8 @@ impl Deref for SerialHostInterfaceSetupDataJS {
     }
 }
 
+const ESPRESSIF_VENDOR_ID: u16 = 0x303a;
+
 impl SerialHostInterfaceSetupDataJS {
     async fn create_interface(
         self,
@@ -48,13 +47,42 @@ impl SerialHostInterfaceSetupDataJS {
         let navigator = window.navigator();
         let serial = navigator.serial();
 
-        let port_promise = serial.request_port();
-        let port_js = JsFuture::from(port_promise).await.map_err(|e| {
+        let mut serial_port_options = SerialPortRequestOptions::new();
+        let espressif_filter = SerialPortFilter::new();
+        espressif_filter.set_usb_vendor_id(ESPRESSIF_VENDOR_ID); // Espressif vendor ID (TODO: generalize)
+        serial_port_options.set_filters(&[espressif_filter]);
+
+        let known_ports_promise = serial.get_ports();
+        let known_ports_js = JsFuture::from(known_ports_promise).await.map_err(|e| {
             ComInterfaceCreateError::connection_error_with_details(format!(
-                "Error requesting serial port: {e:?}"
+                "Error getting known serial ports: {e:?}"
             ))
         })?;
-        let port: SerialPort = port_js.into();
+        let  matching_ports = js_sys::Array::from(&known_ports_js)
+            .iter()
+            .filter_map(|port_js| {
+                let port: SerialPort = port_js.into();
+                let info = port.get_info();
+                let usb_vendor_id = info.get_usb_vendor_id();
+                if usb_vendor_id == Some(ESPRESSIF_VENDOR_ID) {
+                    Some(port)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<SerialPort>>();
+
+        // Use existing port if available, otherwise request a new one
+        let port: SerialPort = if matching_ports.is_empty() {
+            let port_promise = serial.request_port_with_options(&serial_port_options);
+            JsFuture::from(port_promise).await.map_err(|e| {
+                ComInterfaceCreateError::connection_error_with_details(format!(
+                    "Error requesting serial port: {e:?}"
+                ))
+            })?
+        } else {
+            matching_ports[0].clone()
+        };
 
         JsFuture::from(port.open(&SerialOptions::new(self.baud_rate)))
             .await
