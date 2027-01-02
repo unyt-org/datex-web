@@ -20,6 +20,7 @@ export function createReservedPointerAddress(id: number): PointerAddress {
  */
 export const JsLibTypeAddress = {
     undefined: createReservedPointerAddress(0),
+    audio_stream_track: createReservedPointerAddress(1),
 } as const;
 
 /**

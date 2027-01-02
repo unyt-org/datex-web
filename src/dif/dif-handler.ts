@@ -10,11 +10,12 @@ import {
     DIFCallableKind,
     type DIFCallableTypeDefinition,
     type DIFClassification,
+    type DIFClassifiedValue,
     type DIFCoreValue,
     type DIFCoreValueCallable,
     type DIFCoreValueEntityTypeDefinition,
     type DIFInMemoryValue,
-    type DIFOptionalValueContainer,
+    type DIFOptionalValueContainer, DIFRawValue,
     type DIFSharedValue,
     type DIFTaggedValue,
     type DIFTypeDefinition,
@@ -46,13 +47,15 @@ import { DIFSharedContainerOwnership } from "./types/type.ts";
 import type { DIFUpdateReturn } from "./types/update.ts";
 import { appendEntry, clear, deleteEntry, listSplice, replace, setArrayEntry, setEntry } from "./update.ts";
 import { JsLibTypeAddress } from "./js-lib.ts";
-import { registerCoreTypeBindings } from "../lib/mod.ts";
+import {DATEX_PROXIED_STREAM, registerCoreTypeBindings} from "../lib/mod.ts";
+import { audioStreamTrackToPCMStream, createPCMPlaybackTrack, isAudioStreamTrack } from "../lib/web-api-types/audio-stream-track.ts";
 import { OwnedSharedContainer } from "../shared-container/owned.ts";
 import { EMPTY_TAG, Tagged } from "../lib/special-core-types/tagged.ts";
 import { ibig } from "./helpers/mod.ts";
 import { getCoreLibTypeIdForJSValue } from "./helpers/type-id.ts";
 import {
-    classificationHasImpl,
+    classificationHasImpl, createDIFValueWithClassification, createDIFValueWithImplClassification,
+    createDIFValueWithEntityClassification,
     createDIFValueWithTag,
     isSharedValueContainer,
     tryGetClassification,
@@ -62,6 +65,8 @@ import { createClassForEntityType } from "../lib/js-classes/mod.ts";
 import { memory } from "../datex.ts";
 import { isDIFCoreValue } from "./helpers/values.ts";
 import type { PointerAddressWithOwnership } from "../shared-container/mod.ts";
+import {ExternalObserver} from "./external-observers.ts";
+import {DATEX_CALLABLE, DATEX_CALLABLE_HASH, DATEX_DOCS, DATEX_PROPERTIES, DATEX_VALUE} from "./symbols.ts";
 /**
  * Some DIF methods may return an optional ValueContainer, so does the execute_sync, when no result is returned.
  * DIF must differentiate between null and no result, so we wrap DIFOptionalValueContainer.
@@ -111,6 +116,7 @@ export type CustomReferenceMetadata = Record<string | symbol, unknown> & {
 
 export type ReferenceMetadata<M extends CustomReferenceMetadata> = {
     address: PointerAddress;
+    externalObservers: Set<ExternalObserver>;
     customMetadata: M;
 };
 
@@ -134,9 +140,6 @@ export type CacheData = {
     observerId: number | null;
 };
 
-const DATEX_CALLABLE_HASH: unique symbol = Symbol("DATEX_CALLABLE_HASH");
-const DATEX_CALLABLE: unique symbol = Symbol("CALLABLE");
-
 export type Callable =
     & ((
         ...args: unknown[]
@@ -159,6 +162,8 @@ export class DIFHandler {
     // The set of observers that are currently registered for cache updates.
     readonly #cacheObservers = new Set<() => void>();
 
+    readonly #externalObservers = new Set<typeof ExternalObserver>();
+
     /**
      * The reference cache for storing and reusing object instances on the JS side
      * The observerId is only set if the reference is being observed (if not final).
@@ -169,7 +174,7 @@ export class DIFHandler {
      * Maps the original value to a proxy value
      * (if the values is bound to a custom proxy wrapper)
      */
-    readonly #proxyMapping = new WeakMap<WeakKey, WeakRef<BaseSharedContainer<unknown, SharedContainerMutability>>>();
+    readonly #proxyMapping = new WeakMap<WeakKey, BaseSharedContainer<unknown, SharedContainerMutability>>();
 
     /**
      * The reference metadata map, storing metadata for each cached reference.
@@ -187,6 +192,14 @@ export class DIFHandler {
         ReferenceMetadata<CustomReferenceMetadata>
     >();
 
+    /**
+     * Keeps a BaseSharedContainer alive as long as its JS value is reachable
+     */
+    readonly #jsValueToSharedContainer = new WeakMap<
+        object,
+        BaseSharedContainer<unknown, SharedContainerMutability>
+    >();
+
     readonly #observers = new Map<
         string,
         Map<number, (value: DIFUpdateData) => void>
@@ -197,7 +210,16 @@ export class DIFHandler {
     // register finalizer to clean up the cache and free the reference in the runtime
     // when the object is garbage collected
     readonly #pointerFinalizationRegistry = new FinalizationRegistry(
-        (address: PointerAddress) => {
+        ({ address, ref }: {
+            address: PointerAddress;
+            ref: WeakRef<BaseSharedContainer<unknown, SharedContainerMutability>>;
+        }) => {
+            // the entry may already belong to a newer WeakRef container for the same address
+            // - don't touch it in this case
+            if (this.#cache.get(address)?.value !== ref) {
+                console.debug(`stale finalizer for ${address} ignored`);
+                return;
+            }
             console.debug(`${address} was garbage collected`);
             this.cleanupSharedValue(address);
         },
@@ -209,6 +231,19 @@ export class DIFHandler {
             this.#handle.remove_stored_vec(address);
         },
     );
+
+    private static readonly inMemoryArrayTypes = new Map<CoreLibTypeId, {
+        new (buffer: ArrayBufferLike, byteOffset: number, length: number): ArrayBufferView;
+    }>([
+        [CoreLibTypeId.integer_u8, Uint8Array],
+        [CoreLibTypeId.integer_u16, Uint16Array],
+        [CoreLibTypeId.integer_u32, Uint32Array],
+        [CoreLibTypeId.integer_u64, BigUint64Array],
+        [CoreLibTypeId.integer_i8, Int8Array],
+        [CoreLibTypeId.integer_i16, Int16Array],
+        [CoreLibTypeId.integer_i32, Int32Array],
+        [CoreLibTypeId.integer_i64, BigInt64Array],
+    ]);
 
     /**
      * Internal property
@@ -293,7 +328,7 @@ export class DIFHandler {
      * @throws If an error occurs during execution.
      */
     public async executeDIFRemote(
-        target: Endpoint,
+        target: Endpoint|string,
         datexScript: string,
         values: unknown[] | null = [],
         markAsDebug: boolean = false,
@@ -359,7 +394,61 @@ export class DIFHandler {
      * @param update_data - The DIFUpdate object containing the update information.
      */
     public updateSharedValue(address: PointerAddress, update_data: DIFUpdateData): DIFUpdateReturn {
+        // trigger update in datex core
         return this.#handle.update(address, [this.#transceiver_id, ...update_data]);
+    }
+
+    /**
+     * Registers an external observer class that will be notified of changes to shared values.
+     * @param observerClass
+     */
+    public registerExternalObserver(observerClass: typeof ExternalObserver) {
+        this.#externalObservers.add(observerClass);
+    }
+
+    /**
+     * Binds all registered external observers to a shared value.
+     */
+    private bindExternalObserversToSharedValue(sharedValue: BaseSharedContainer<unknown>): Set<ExternalObserver> {
+        const observers = new Set<ExternalObserver>();
+        for (const observerClass of this.#externalObservers) {
+            observers.add(new observerClass(sharedValue));
+        }
+        return observers;
+    }
+    private triggerExternalObserversForSharedValue(sharedValue: CachedSharedContainer) {
+        const metadata = this.tryGetReferenceMetadata(sharedValue)
+        if (!metadata) {
+            throw new Error("Shared value metadata not found");
+        }
+        for (const observer of metadata.externalObservers) {
+            observer.onValueUpdate(); // TODO: property
+        }
+    }
+
+    /**
+     * Marks access for a shared value, notifying all external observers that the value has been accessed.
+     * @param sharedValueOrAddress
+     * @param property
+     * @private
+     */
+    public markAccessForSharedValue(sharedValueOrAddress: BaseSharedContainer<unknown>|PointerAddress, property?: string) {
+        let sharedValue: BaseSharedContainer<unknown>;
+        if (typeof sharedValueOrAddress === "string") {
+            const cached = this.#cache.get(sharedValueOrAddress)?.value.deref();
+            assert(!!cached, `Shared value at address ${sharedValueOrAddress} not found in cache`);
+            sharedValue = cached;
+        } else {
+            sharedValue = sharedValueOrAddress;
+        }
+
+        const metadata = this.#baseSharedContainerMetadata.get(sharedValue);
+        if (!metadata) {
+            throw new Error("Shared value metadata not found");
+        }
+        for (const observer of metadata.externalObservers) {
+            observer.onValueAccess(property);
+        }
     }
 
     /**
@@ -507,6 +596,27 @@ export class DIFHandler {
     }
 
     /**
+     * Registers an observer callback for changes to a specific property of a shared value
+     */
+    public observePointerProperty<T>(
+        address: PointerAddress,
+        property: unknown,
+        callback: (new_value: T) => void,
+        options: ObserveOptions = { relay_own_updates: true },
+    ): number {
+        return this.#runtime.dif_interface().observe_pointer_property(
+            address,
+            this.convertJSValueToDIFValueContainer(property),
+            options,
+            (new_value: DIFValueContainer) => {
+                const resolvedValue = this.resolveDIFValue<T>(new_value);
+                callback(resolvedValue);
+            }
+        );
+    }
+
+
+    /**
      * Unregisters an observer that was registered with the observePointer method.
      * @param address - The address of the DIF value being observed.
      * @param observerId - The observer ID returned by the observePointer method.
@@ -575,7 +685,7 @@ export class DIFHandler {
             ),
         );
         if (result === undefined) return result;
-        return this.collapseReferenceSharedContainer(this.resolveDIFValueContainer(result));
+        return this.collapseReferencedSharedContainer(this.resolveDIFValueContainer(result));
     }
 
     /**
@@ -594,7 +704,7 @@ export class DIFHandler {
             ),
         );
         if (result === undefined) return result;
-        return this.collapseReferenceSharedContainer(this.resolveDIFValueContainer(result));
+        return this.collapseReferencedSharedContainer(this.resolveDIFValueContainer(result));
     }
 
     /**
@@ -630,8 +740,10 @@ export class DIFHandler {
             // special JS undefined value
             if (classificationHasImpl(classification, JsLibTypeAddress.undefined)) {
                 return undefined as T;
+            } else if (classificationHasImpl(classification, JsLibTypeAddress.audio_stream_track)) {
+                return createPCMPlaybackTrack() as T;
             } else if (classification[0]) {
-                return this.instantiateEntityInstance(classification[0], value.v) as T;
+                return this.instantiateEntityInstance(classification[0], (value as DIFClassifiedValue).v) as T;
             } else {
                 unimplemented("Handle this case");
             }
@@ -651,12 +763,21 @@ export class DIFHandler {
     ): T {
         const jsClass = this.resolvePointerAddress(...splitPointerAddressWithOwnership(entityTypeAddress));
         assert(this.isClass(jsClass.value), "Expected a JS class for the entity type definition");
+        const resolvedValue = this.resolveDIFValue(value);
+        if (jsClass.value.prototype instanceof Tagged) {
+            assert(resolvedValue instanceof Tagged, "Expected a tagged value for an enum entity type");
+            return new jsClass.value(resolvedValue.tag, resolvedValue.value) as T;
+        }
         const instance = new jsClass.value() as T;
         // FIXME: improve class member instantiation
-        const resolvedValue = this.resolveDIFValue(value);
         if (typeof resolvedValue === "object" && resolvedValue !== null && !Array.isArray(resolvedValue)) {
             for (const [key, val] of Object.entries(resolvedValue)) {
-                (instance as Record<string, unknown>)[key] = val;
+                if (DATEX_PROPERTIES in instance) {
+                    (instance[DATEX_PROPERTIES] as Map<string, unknown>).set(key, val);
+                }
+                else {
+                    (instance as Record<string, unknown>)[key] = val;
+                }
             }
         }
         return instance;
@@ -669,7 +790,7 @@ export class DIFHandler {
         if (is_empty) {
             return new Tagged(tag, EMPTY_TAG);
         } else {
-            const val = this.resolveDIFCoreValue(value.v);
+            const val = this.resolveDIFValueContainer(value.v);
             return new Tagged(tag, val);
         }
     }
@@ -678,13 +799,13 @@ export class DIFHandler {
         value: DIFInMemoryValue,
     ): unknown {
         const [_, type, count, address] = value;
-        if (type === CoreLibTypeId.integer_u8) {
-            const array = new Uint8Array(memory.buffer, address, count);
-            this.#bufferFinalizationRegistry.register(array, address);
-            return array;
-        } else {
+        const ArrayType = DIFHandler.inMemoryArrayTypes.get(type);
+        if (!ArrayType) {
             unimplemented("resolveDIFInMemoryValue for type " + type);
         }
+        const array = new ArrayType(memory.buffer, address, count);
+        this.#bufferFinalizationRegistry.register(array, address);
+        return array;
     }
 
     private resolveDIFCoreValue(
@@ -821,17 +942,24 @@ export class DIFHandler {
                 throw new Error("Expected array of key-value pairs or object for map type");
             }
         } else if (type_id === CoreLibTypeId.Callable) {
-            const [hash, name, requiresAsync] = raw_value as DIFCoreValueCallable;
+            const [hash, name, requiresAsync, docs] = raw_value as DIFCoreValueCallable;
             const ctx = {};
+
+            const actualName = name || `callable_${hash}`;
+
             const callableBuilder = new Function(
                 "ctx",
                 "DATEX_CALLABLE",
-                `return ${requiresAsync ? "async " : ""}function ${
-                    name || ""
-                }(...args) {return ctx[DATEX_CALLABLE](args)}`,
+                `
+${docs ? `/**\n${docs.split("\n").map((line) => ` * ${line}`).join("\n")}\n */` : ""}
+${requiresAsync ? "async " : ""}function ${actualName}(...args) {return ctx[DATEX_CALLABLE](args)};
+
+return ${actualName};
+                `,
             );
             const callable = callableBuilder(ctx, DATEX_CALLABLE);
             callable[DATEX_CALLABLE_HASH] = hash;
+            callable[DATEX_DOCS] = docs;
 
             const difCallee: DIFValue = [CoreLibTypeId.Callable, [hash, null]] as const;
 
@@ -849,9 +977,9 @@ export class DIFHandler {
         } else if (type_id === CoreLibTypeId.EntityTypeDefinition) {
             const typeDef = raw_value as DIFCoreValueEntityTypeDefinition;
             return createClassForEntityType(typeDef, this);
-        } else if (type_id === CoreLibTypeId.Receiver) {
+        } else if (type_id === CoreLibTypeId.StreamSource) {
             return new ReadableStream();
-        } else if (type_id === CoreLibTypeId.Sender) {
+        } else if (type_id === CoreLibTypeId.StreamSink) {
             return new WritableStream();
         }
 
@@ -986,13 +1114,7 @@ export class DIFHandler {
         original: T,
     ): T | null {
         const ref = this.#proxyMapping.get(original);
-        if (ref) {
-            const proxied = ref.deref();
-            if (proxied) {
-                return proxied as T;
-            }
-        }
-        return null;
+        return ref ?? null as T;
     }
 
     /**
@@ -1033,7 +1155,11 @@ export class DIFHandler {
                 value.constructor &&
                 this.getPointerAddressForValue(value.constructor as unknown as SharedRef<object>) != null;
 
-            typeBinding = isEntityType ? null : this.type_registry.getTypeBindingByCoreLibTypeId(coreLibId);
+            typeBinding = isEntityType ? null : (
+                this.type_registry.getTypeBindingForJSClass(
+                    (value as object).constructor as new (...args: unknown[]) => object,
+                ) ?? this.type_registry.getTypeBindingByCoreLibTypeId(coreLibId)
+            );
 
             if (typeBinding) {
                 const { value: proxifiedValue, metadata: newMetadata } = typeBinding
@@ -1092,6 +1218,8 @@ export class DIFHandler {
                             }
                         }
                     }
+                    // call external observers
+                    this.triggerExternalObserversForSharedValue(wrappedValue);
                 },
             );
         }
@@ -1175,6 +1303,12 @@ export class DIFHandler {
                 update,
             );
         }
+        else if (update[1] === DIFUpdateKind.SetEntry && update[0].length === 0 && value.value[DATEX_PROPERTIES]) {
+            (value.value[DATEX_PROPERTIES] as Map<string, unknown>).set(this.resolveDIFValueContainer(update[2]), this.resolveDIFValueContainer(update[3]));
+        }
+        else {
+            console.warn("TODO: handle generic updates for value without type binding:", pointerAddress, update);
+        }
 
         return true;
     }
@@ -1190,6 +1324,8 @@ export class DIFHandler {
             const metadata = this.#baseSharedContainerMetadata.get(base);
             if (metadata) {
                 this.#jsValueSharedContainerMetadata.set(base.value as object, metadata);
+                // value -> container: the container lives at least as long as its value
+                this.#jsValueToSharedContainer.set(base.value as object, base);
             } else {
                 unreachable!(`No metadata found for base shared container at address ${base.pointerAddress}`);
             }
@@ -1208,14 +1344,18 @@ export class DIFHandler {
         observerId: number | null,
         customMetadata: CustomReferenceMetadata = {},
     ): void {
+        const value = baseSharedContainer[DATEX_VALUE];
+
         // check if the value in the base shared container was proxified, or is still the original JS value (for primitive types)
         const isProxifiedValue = this.isWeakKey(originalValue) &&
-            this.isWeakKey(baseSharedContainer.value) &&
-            originalValue !== baseSharedContainer.value;
+            this.isWeakKey(value) &&
+            originalValue !== value;
+
+        const ref = new WeakRef(baseSharedContainer);
 
         // store the address, with the mapping between BaseSharedContainer and original JS value
         this.#cache.set(address, {
-            value: new WeakRef(baseSharedContainer),
+            value: ref,
             maxOwnership: ownership,
             originalValue: isProxifiedValue ? originalValue : null,
             observerId,
@@ -1225,6 +1365,7 @@ export class DIFHandler {
         this.#baseSharedContainerMetadata.set(baseSharedContainer, {
             address,
             customMetadata,
+            externalObservers: this.bindExternalObserversToSharedValue(baseSharedContainer),
         });
         // update the cache for the original value if it is a weak key
         this.updateBaseSharedContainerValueCache(baseSharedContainer);
@@ -1234,11 +1375,11 @@ export class DIFHandler {
         if (isProxifiedValue) {
             this.#proxyMapping.set(
                 originalValue,
-                new WeakRef(baseSharedContainer),
+                baseSharedContainer,
             );
         }
 
-        this.#pointerFinalizationRegistry.register(baseSharedContainer, address);
+        this.#pointerFinalizationRegistry.register(baseSharedContainer, { address, ref });
 
         // trigger cache change observers
         this.#triggerCacheObservers();
@@ -1307,15 +1448,31 @@ export class DIFHandler {
         value: V,
         allowedType: DIFTypeDefinition | null = null,
         mutability: M = SharedContainerMutability.Mutable as M,
-    ): OwnedSharedContainer<V, M> {
-        const pointerAddress = this.getPointerAddressForValue(value as unknown as CachedSharedContainer);
-        if (pointerAddress) {
+    ): SharedContainer<V, M> {
+        // already a shared container wrapper -> keep it as is
+        if (value instanceof OwnedSharedContainer || value instanceof ReferencedSharedContainer) {
+            return value as unknown as SharedContainer<V, M>;
+        }
+
+        // a JS value that is already owned by a shared container can not get a second owner
+        const boundAddress = this.getPointerAddressForValue(value as unknown as CachedSharedContainer);
+        if (boundAddress && this.#cache.get(boundAddress)?.maxOwnership === DIFSharedContainerOwnership.Owned) {
             throw new Error(
-                `Value is already bound to a reference ($${pointerAddress}). Cannot create a new reference for the same value.`,
+                `Value is already bound to a reference ($${boundAddress}). Cannot create a new reference for the same value.`,
             );
         }
 
+        // conversion may already yield a shared value (e.g. ReadableStream or functions), keep it instead of wrapping in new container
         const difValue = this.convertJSValueToDIFValueContainer(value);
+        if (isSharedValueContainer(difValue)) {
+            const [ownership, address] = splitPointerAddressWithOwnership(difValue._);
+            const cached = this.getCachedStateForSharedContainer<V>(address, ownership);
+            if (cached === "not_cached" || cached === "insufficient_ownership") {
+                throw new Error(`Could not resolve existing shared container $${address} (${cached})`);
+            }
+            return cached as SharedContainer<V, M>;
+        }
+
         const ptrAddress = this.constructSharedValue(
             difValue,
             mutability,
@@ -1373,7 +1530,7 @@ export class DIFHandler {
      * Collapses a value to its underlying value if it is a {@link ReferencedSharedContainer}, otherwise returns the value as is.
      * @param value
      */
-    public collapseReferenceSharedContainer(value: unknown): unknown {
+    public collapseReferencedSharedContainer(value: unknown): unknown {
         if (value instanceof ReferencedSharedContainer) {
             return value.value; // equivalent to SharedRef<T>
         } else {
@@ -1432,7 +1589,7 @@ export class DIFHandler {
         }
 
         // otherwise the value is a non-proxied JS object
-        const base = this.#proxyMapping.get(value)?.deref();
+        const base = this.#proxyMapping.get(value);
         return base ? this.#baseSharedContainerMetadata.get(base) as ReferenceMetadata<M> | null ?? null : null;
     }
 
@@ -1490,7 +1647,44 @@ export class DIFHandler {
                 throw new Error("Could not find shared container in cache for value " + ref.pointerAddress);
             }
         }
-        // TODO: handle custom types
+        // TODO: outsource custom types handling
+        if (isAudioStreamTrack(value)) {
+            if (!difHandlerInstance) {
+                throw new Error("Cannot register AudioStreamTrack without a DIFHandler instance");
+            }
+            difHandlerInstance.registerStreamSource(
+                audioStreamTrackToPCMStream(value),
+                [JsLibTypeAddress.audio_stream_track],
+                value,
+            );
+            const existingReference = difHandlerInstance.tryGetReferenceMetadata(value as CachedSharedContainer);
+            if (!existingReference) {
+                throw new Error("Failed to register AudioStreamTrack and retrieve its reference metadata");
+            }
+            return difHandlerInstance.generateDIFValueContainerForCachedPointer(existingReference.address);
+        }
+
+        if (value instanceof ReadableStream) {
+            if (!difHandlerInstance) {
+                throw new Error(
+                    "Cannot register ReadableStream without a DIFHandler instance",
+                );
+            }
+
+            if (!(value as any)[DATEX_PROXIED_STREAM]) {
+                difHandlerInstance.registerStreamSource(value);
+                const existingReference = difHandlerInstance.tryGetReferenceMetadata(value as CachedSharedContainer);
+                if (!existingReference) {
+                    throw new Error(
+                        "Failed to register ReadableStream and retrieve its reference metadata",
+                    );
+                }
+                return difHandlerInstance.generateDIFValueContainerForCachedPointer(existingReference.address);
+            }
+            else {
+                unimplemented("readable stream") // TODO: can this case even happen? If so, we need to handle it
+            }
+        }
 
         // core lib prefixed dif core types
         if (value === null) {
@@ -1514,9 +1708,20 @@ export class DIFHandler {
         else if (value === undefined) {
             return JS_UNDEFINED;
         } else if (value instanceof Tagged) {
+            // if the value is an instance of an enum entity class, keep the entity type information
+            const entityAddress = difHandlerInstance?.getPointerAddressForValue(
+                value.constructor as unknown as CachedSharedContainer,
+            );
+            const withEntityType = (tagged: DIFTaggedValue): DIFValue =>
+                entityAddress
+                    ? createDIFValueWithEntityClassification(
+                        tagged,
+                        combinePointerAddressWithOwnership(entityAddress, DIFSharedContainerOwnership.ImmutableRef),
+                    )
+                    : tagged;
             // special case: empty tagged value
             if (value.value === EMPTY_TAG) {
-                return createDIFValueWithTag([CoreLibTypeId.Unit, null], value.tag, true);
+                return withEntityType(createDIFValueWithTag([CoreLibTypeId.Unit, null], value.tag, true));
             }
             const inner = this.convertJSValueToDIFValueContainer(value.value, difHandlerInstance, true);
             if (isSharedValueContainer(inner)) {
@@ -1524,7 +1729,7 @@ export class DIFHandler {
                     "Support nested shared reference value in tagged value",
                 );
             } else if (isDIFCoreValue(inner)) {
-                return createDIFValueWithTag(inner, value.tag);
+                return withEntityType(createDIFValueWithTag(inner, value.tag));
             } else {
                 unreachable("Unsupported inner value type in tagged value");
             }
@@ -1595,7 +1800,10 @@ export class DIFHandler {
         } satisfies DIFCallableTypeDefinition;
 
         const wrapperFn = (args: DIFValueContainer[]) => {
-            return callable(...args.map((arg) => this.resolveDIFValueContainer(arg)));
+            // collapse ReferencedSharedContainer args to their underlying JS values
+            return callable(
+                ...args.map((arg) => this.collapseReferencedSharedContainer(this.resolveDIFValueContainer(arg))),
+            );
         };
         const address = this.#handle.register_callable(
             wrapperFn,
@@ -1608,6 +1816,23 @@ export class DIFHandler {
             callable,
             SharedContainerMutability.Immutable,
             DIFSharedContainerOwnership.ImmutableRef,
+        );
+    }
+
+    private registerStreamSource(
+        readableStream: ReadableStream,
+        impls: PointerAddress[] = [],
+        jsValue: unknown = readableStream,
+    ) {
+        const address = this.#handle.register_stream_source(
+            readableStream,
+            impls,
+        ) as PointerAddress;
+        this.initSharedValue(
+            address,
+            jsValue,
+            SharedContainerMutability.Mutable,
+            DIFSharedContainerOwnership.MutableRef,
         );
     }
 

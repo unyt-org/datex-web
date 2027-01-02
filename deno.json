@@ -7,6 +7,7 @@
         "./default": "./src/default.ts",
         "./lib": "./src/lib/mod.ts",
         "./runtime": "./src/runtime/mod.ts",
+        "./dif": "./src/dif/mod.ts",
         "./network": "./src/network/mod.ts",
         "./repl": "./src/repl/mod.ts",
         "./shared-container": "./src/shared-container/mod.ts",

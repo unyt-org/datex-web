@@ -87,4 +87,13 @@ export class OwnedSharedContainer<T, Mutability extends SharedContainerMutabilit
     public observe(callback: (value: DIFUpdateData) => void) {
         this.#baseSharedContainer.observe(callback);
     }
+
+    /**
+     * Observes changes to a specific property of the shared container and invokes the provided callback when an update occurs.
+     * @param property
+     * @param callback
+     */
+    public observeProperty<K extends keyof T>(property: K, callback: (value: T[K]) => void) {
+        this.#baseSharedContainer.observeProperty(property, callback);
+    }
 }

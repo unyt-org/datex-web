@@ -19,6 +19,5 @@ export type RuntimeConfig = {
     name: string | null;
     keys: unknown;
     interfaces: RuntimeConfigInterface[] | null;
-    env: Map<string, string> | null;
     vault_location: string | null;
 };

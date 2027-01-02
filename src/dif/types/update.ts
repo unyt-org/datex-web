@@ -63,7 +63,8 @@ export type DIFUpdateData = [
     ...DIFUpdateDataListSplice,
 ];
 
-export type DIFTransceiverId = number;
+/** number for DIF clients, otherwise "local" or the endpoint where the update came from */
+export type DIFTransceiverId = number | string;
 export type DIFUpdate = [DIFTransceiverId, ...DIFUpdateData];
 
 /** Options for observing DIF pointers. */

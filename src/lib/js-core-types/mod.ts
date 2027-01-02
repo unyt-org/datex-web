@@ -11,6 +11,7 @@ export * from "./array.ts";
 import type { TypeRegistry } from "../../dif/type-registry.ts";
 import { arrayTypeBinding } from "../mod.ts";
 import { readableStreamTypeBinding } from "../web-api-types/readable-stream.ts";
+import { audioStreamTrackTypeBinding } from "../web-api-types/audio-stream-track.ts";
 
 export function registerCoreTypeBindings(
     registry: TypeRegistry,
@@ -18,4 +19,5 @@ export function registerCoreTypeBindings(
     registry.registerTypeBinding(arrayTypeBinding);
     registry.registerTypeBinding(mapOrObjectTypeBinding);
     registry.registerTypeBinding(readableStreamTypeBinding);
+    registry.registerTypeBinding(audioStreamTrackTypeBinding);
 }

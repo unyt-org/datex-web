@@ -181,6 +181,18 @@ export class TypeRegistry {
     }
 
     /**
+     * Gets the type binding which matches the given class (core lib and pointer address bindings)
+     */
+    public getTypeBindingForJSClass(jsClass: new (...args: unknown[]) => object): TypeBinding | null {
+        for (const binding of [...this.#typePointerAddressBindings.values(), ...this.#coreLibTypeIdBindings.values()]) {
+            if (binding.matchesJSClass(jsClass)) {
+                return binding;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Gets the type binding for a given core library type id.
      * @param coreLibTypeId
      * @returns
@@ -233,7 +245,7 @@ export class TypeBinding<
      * @param jsClass
      */
     public matchesJSClass(jsClass: new (...args: unknown[]) => object): boolean {
-        return this.#definition.jsClass === jsClass;
+        return !!this.#definition.jsClass && this.#definition.jsClass === jsClass;
     }
 
     /**
