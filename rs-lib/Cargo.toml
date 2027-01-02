@@ -28,6 +28,7 @@ datex-core = { version = "0.0.16", default-features = false, features = [
     "syntax_highlighting_legacy",
     "lsp_wasm",
     "disassembler",
+    "dif_native_types"
 ] }
 datex-facades = { version = "0.0.1" }
 linkme = "0.3.37"
