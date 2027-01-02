@@ -100,13 +100,17 @@ impl SerialHostInterfaceSetupDataJS {
         let writable = port.writable();
         let writer = writable.get_writer().unwrap();
 
+        let close_port = port.clone();
+        let close_reader = reader.clone();
+        let close_writer = writer.clone();
+
         Ok(ComInterfaceConfiguration::new_single_socket(
             ComInterfaceProperties {
                 ..Self::get_default_properties()
             },
-            SocketConfiguration::new_in_out(
+            SocketConfiguration::new(
                 SocketProperties::new(InterfaceDirection::InOut, 1),
-                async gen move {
+                Some(async gen move {
                     loop {
                         let result = JsFuture::from(reader.read()).await;
                         match result {
@@ -117,9 +121,9 @@ impl SerialHostInterfaceSetupDataJS {
                                     &value,
                                     &"done".into(),
                                 )
-                                .unwrap()
-                                .as_bool()
-                                .unwrap_or(false);
+                                    .unwrap()
+                                    .as_bool()
+                                    .unwrap_or(false);
                                 if done {
                                     break;
                                 }
@@ -127,7 +131,7 @@ impl SerialHostInterfaceSetupDataJS {
                                     &value,
                                     &"value".into(),
                                 )
-                                .unwrap();
+                                    .unwrap();
                                 if value.is_instance_of::<Uint8Array>() {
                                     let bytes = value
                                         .dyn_into::<Uint8Array>()
@@ -143,8 +147,8 @@ impl SerialHostInterfaceSetupDataJS {
                             }
                         }
                     }
-                },
-                SendCallback::new_async(move |block: Vec<u8>| {
+                }),
+                Some(SendCallback::new_async(move |block: Vec<u8>| {
                     let js_array = Uint8Array::from(block.as_slice());
                     let promise = writer.write_with_chunk(&js_array);
                     async move {
@@ -152,6 +156,17 @@ impl SerialHostInterfaceSetupDataJS {
                             .await
                             .map_err(|e| SendFailure::new(block))
                             .map(|_| SendSuccess::Sent)
+                    }
+                })),
+                Some(move || async move {
+                    let _ = JsFuture::from(close_reader.cancel()).await;
+                    close_reader.release_lock();
+
+                    let _ = JsFuture::from(close_writer.abort()).await;
+                    close_writer.release_lock();
+
+                    if let Err(e) = JsFuture::from(close_port.close()).await {
+                        error!("Error closing serial port: {e:?}");
                     }
                 }),
             ),
